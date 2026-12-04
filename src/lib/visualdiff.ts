@@ -82,7 +82,7 @@ export async function markedImage(before: Buffer | null, after: Buffer, zones: Z
   const ax = PAD + (B ? B.w + GAP : 0);
   const r = Math.max(14, Math.round(A.w / 36));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${total}">
-  <style>text{font-family:Inter,Helvetica,Arial,sans-serif;font-weight:600}</style>
+  <style>text{font-family:Helvetica,Arial,sans-serif;font-weight:600}</style>
   ${B ? `<text x="${PAD}" y="${TOP - 22}" font-size="22" fill="#52525b">${esc(labels[0])}</text>` : ""}
   <text x="${ax}" y="${TOP - 22}" font-size="22" fill="${ACCENT}">${esc(labels[1])}</text>
   ${zones
