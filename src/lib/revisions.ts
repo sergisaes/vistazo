@@ -5,6 +5,7 @@ import type { Access } from "./auth";
 import { col, db } from "./db";
 import { latestVerdicts, stageLabel, stageOf, type Stage } from "./flow";
 import { bad, notFound } from "./http";
+import { baseFor, getBaseline, mergeIntoBaseline, targetOf } from "./baselines";
 import { kindsSchema, kitSchema, kitSize } from "./kit";
 import type { ApiKey, Comment, Project, Review, Revision, ShareLink, User, Verdict } from "./model";
 
@@ -99,6 +100,8 @@ export const publishSchema = z.object({
       testPlan: checklistIn.optional(),
       prUrl: httpsUrl.optional().or(z.literal("").transform(() => undefined)),
       testKit: kitSchema.optional(),
+      // Branch it merges into (develop, main…): what it is compared with.
+      target: z.string().trim().max(200).optional(),
     })
     .default({}),
   // App display settings the agent may bring from vistazo.json.
@@ -107,6 +110,8 @@ export const publishSchema = z.object({
     .object({
       platform: z.enum(["web", "mobile", "desktop", "other"]).optional(),
       kinds: kindsSchema.optional(),
+      baseBranch: z.string().trim().min(1).max(200).optional(),
+      repo: z.string().trim().regex(/^[\w.-]+\/[\w.-]+$/).max(200).optional(),
     })
     .optional(),
   base: z.object({ label: z.string().trim().min(1).max(60), flows: flowsIn }).optional(),
@@ -206,10 +211,21 @@ export async function publishRevision(a: Access, input: PublishInput) {
   }
 
   const who = await responsible(a);
+  const ri = input.review;
   const id = nanoid(12);
+  // No "before" sent: the screens as they are on the branch this merges into (its baseline).
+  let autoBase: Revision["base"];
+  const target = ri.target || input.meta?.base || input.meta?.target;
+  if (!input.base?.flows.length) {
+    const p0 = (await col.projects().doc(projectId).get()).data() as Project;
+    const prior = ri.id ? await getReview(ri.id) : null;
+    const branch = await targetOf({ ...p0, ...(input.app?.baseBranch ? { baseBranch: input.app.baseBranch } : {}) }, prior, target);
+    const bl = branch && branch !== ri.branch ? await getBaseline(projectId, branch) : null;
+    const flows = bl ? baseFor(bl, input.flows) : [];
+    if (bl && flows.length) autoBase = { label: bl.branch, flows, auto: true };
+  }
   const now = Date.now();
   const projRef = col.projects().doc(projectId);
-  const ri = input.review;
 
   const { revision, review, created } = await db().runTransaction(async (tx) => {
     const p = (await tx.get(projRef)).data() as Project;
@@ -236,7 +252,7 @@ export async function publishRevision(a: Access, input: PublishInput) {
       meta: input.meta,
       source: input.source,
       flows: withAssetIds(input.flows),
-      ...(input.base?.flows.length ? { base: { label: input.base.label, flows: withAssetIds(input.base.flows) } } : {}),
+      ...(input.base?.flows.length ? { base: { label: input.base.label, flows: withAssetIds(input.base.flows) } } : autoBase ? { base: autoBase } : {}),
       publishedBy: { id: a.author.id ?? "", name: a.author.name, via: a.actor.kind === "apikey" ? "apikey" : "user" },
       createdAt: now,
       previousRevisionId: rv?.latestRevisionId,
@@ -255,6 +271,7 @@ export async function publishRevision(a: Access, input: PublishInput) {
         testData: ri.testData ?? "",
         ...(ri.testKit ? { testKit: ri.testKit } : {}),
         branch: ri.branch || undefined,
+        ...(target ? { target } : {}),
         prUrl: ri.prUrl,
         status: "open",
         author: who,
@@ -272,15 +289,20 @@ export async function publishRevision(a: Access, input: PublishInput) {
       if (ri.testKit) upd.testKit = ri.testKit;
       if (ri.purpose !== undefined) upd.purpose = ri.purpose;
       if (ri.testPlan) upd.testPlan = withIds(ri.testPlan);
+      if (target) upd.target = target;
       tx.update(col.reviews().doc(rv!.id), { ...upd, closedAt: FieldValue.delete(), closedBy: FieldValue.delete() });
       Object.assign(rv!, upd);
       tx.update(projRef, { revisionCount: (p.revisionCount ?? 0) + 1 });
     }
-    if (input.app && (input.app.platform || input.app.kinds))
-      tx.update(projRef, { ...(input.app.platform ? { platform: input.app.platform } : {}), ...(input.app.kinds ? { kinds: input.app.kinds } : {}) });
+    const look = Object.fromEntries(Object.entries(input.app ?? {}).filter(([, v]) => v !== undefined));
+    if (Object.keys(look).length) tx.update(projRef, look);
     tx.set(col.revisions().doc(id), rev);
     return { revision: rev, review: rv!, created: isNew };
   });
+
+  // Base shots are the base branch as it is now: they feed its baseline.
+  if (revision.base && !revision.base.auto)
+    await mergeIntoBaseline(projectId, revision.base.label, revision.base.flows, { how: "base-shots", reviewId: review.id, reviewNumber: review.number, revisionId: id }, now);
 
   // Carry-over: the open comments of THIS review stay in force on the new version.
   let carried = 0;
@@ -339,12 +361,32 @@ export interface ReviewSummary {
   submittedBy: string[]; // ids of people who already finished their review of the latest version
   verdicts: { kind: Verdict["kind"]; name: string; authorKind: string }[];
   screens: number;
-  /** First screenshots of the latest version, for a glance in lists. */
-  thumbs: { pathname: string; portrait?: boolean }[];
+  /** Screenshots of the latest version for a glance in lists: what changed first. */
+  thumbs: { pathname: string; portrait?: boolean; status?: "changed" | "new" | "same" }[];
+  /** What changed against the base, from the automatic diff. */
+  diff?: { label: string; changed: number; added: number; removed: number };
+  target?: string;
   tested: number;
   toTest: number;
   kit: number;
   createdAt: number;
+}
+
+function thumbsOf(rev?: Revision): ReviewSummary["thumbs"] {
+  if (!rev) return [];
+  const status = new Map((rev.diff?.screens ?? []).map((s) => [s.after, s.status]));
+  const rank = (st?: string) => (st === "changed" ? 0 : st === "new" ? 1 : 2);
+  return rev.flows
+    .flatMap((f) => f.steps.map((st) => st.assets.find((a) => a.kind === "image")))
+    .filter((a) => !!a)
+    .map((a) => ({ a, st: status.get(a.pathname) }))
+    .sort((x, y) => rank(x.st) - rank(y.st))
+    .slice(0, 4)
+    .map(({ a, st }) => ({
+      pathname: a.pathname,
+      portrait: a.width && a.height ? a.height / a.width > 1.3 : undefined,
+      ...(st === "changed" || st === "new" || st === "same" ? { status: st } : {}),
+    }));
 }
 
 /** Summary of an app's reviews (state computed on the latest version). */
@@ -388,11 +430,9 @@ export async function summarizeReviews(projectId: string, projectChecklist?: num
         submittedBy: latestVerdicts(rev?.verdicts).map((v) => v.author.id ?? ""),
         verdicts: latestVerdicts(rev?.verdicts).map((v) => ({ kind: v.kind, name: v.author.name, authorKind: v.author.kind })),
         screens: rev ? rev.flows.reduce((n, f) => n + f.steps.length, 0) : 0,
-        thumbs: (rev?.flows ?? [])
-          .flatMap((f) => f.steps.map((st) => st.assets.find((a) => a.kind === "image")))
-          .filter((a) => !!a)
-          .slice(0, 4)
-          .map((a) => ({ pathname: a.pathname, portrait: a.width && a.height ? a.height / a.width > 1.3 : undefined })),
+        thumbs: thumbsOf(rev),
+        ...(rev?.diff ? { diff: { label: rev.diff.label, changed: rev.diff.changed, added: rev.diff.added, removed: rev.diff.removed } } : {}),
+        ...(r.target ? { target: r.target } : {}),
         tested: rev ? Object.values(rev.checks ?? {}).filter((c) => c.status === "ok").length : 0,
         toTest: (r.testPlan?.length ?? 0) + (projectChecklist ?? 0),
         kit: kitSize(r.testKit),
@@ -401,3 +441,5 @@ export async function summarizeReviews(projectId: string, projectChecklist?: num
     })
     .sort((a, b) => (a.status === b.status ? b.updatedAt - a.updatedAt : a.status === "open" ? -1 : 1));
 }
+
+export { screenChecks } from "./checks";

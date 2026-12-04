@@ -5,6 +5,7 @@ import { col } from "@/lib/db";
 import { handle, ok } from "@/lib/http";
 import type { User } from "@/lib/model";
 import { kindsSchema } from "@/lib/kit";
+import { listBaselines } from "@/lib/baselines";
 import { ensureMigrated, summarizeReviews } from "@/lib/revisions";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -25,7 +26,8 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
   }
   const p = a.project;
   return ok({
-    project: { id: p.id, name: p.name, context: p.context, checklist: p.checklist, platform: p.platform ?? null, kinds: p.kinds ?? [], createdAt: p.createdAt },
+    project: { id: p.id, name: p.name, context: p.context, checklist: p.checklist, platform: p.platform ?? null, kinds: p.kinds ?? [], createdAt: p.createdAt, repo: p.repo ?? null, baseBranch: p.baseBranch ?? null, loose: !!p.loose },
+    baselines: (await listBaselines(id)).map((b) => ({ branch: b.branch, screens: Object.keys(b.screens).length, updatedAt: b.updatedAt })),
     members,
     reviews,
     me: { id: a.author.id, kind: a.author.kind, role: a.role, name: a.author.name, can: a.can },
@@ -48,6 +50,8 @@ const patch = z.object({
     .optional(),
   platform: z.enum(["web", "mobile", "desktop", "other"]).optional(),
   kinds: kindsSchema.optional(),
+  repo: z.string().trim().regex(/^[\w.-]+\/[\w.-]+$/).max(200).optional().or(z.literal("")),
+  baseBranch: z.string().trim().max(200).optional(),
 });
 
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
@@ -60,6 +64,8 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
     ...(b.context !== undefined ? { context: b.context } : {}),
     ...(b.platform ? { platform: b.platform } : {}),
     ...(b.kinds ? { kinds: b.kinds } : {}),
+    ...(b.repo !== undefined ? { repo: b.repo || null } : {}),
+    ...(b.baseBranch !== undefined ? { baseBranch: b.baseBranch || null } : {}),
     ...(b.checklist ? { checklist: b.checklist.map((c) => ({ ...c, id: c.id || nanoid(8) })) } : {}),
   });
   return ok({ ok: true });

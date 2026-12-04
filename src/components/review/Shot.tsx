@@ -17,7 +17,7 @@ export function Frame({ portrait, children, className = "", clip = true, mini = 
       </div>
     );
   return (
-    <div className={`overflow-hidden border border-line bg-white ${mini ? "rounded-md" : "rounded-xl shadow-[0_6px_20px_-14px_rgb(0_0_0/0.35)]"} ${className}`}>
+    <div className={`${clip ? "overflow-hidden" : ""} border border-line bg-white ${mini ? "rounded-md" : "rounded-xl shadow-[0_6px_20px_-14px_rgb(0_0_0/0.35)]"} ${className}`}>
       <div aria-hidden className={`flex items-center gap-1 border-b border-line bg-sunken px-2 ${mini ? "hidden" : "h-5"}`}>
         <span className="h-1.5 w-1.5 rounded-full bg-field/50" />
         <span className="h-1.5 w-1.5 rounded-full bg-field/50" />

@@ -172,7 +172,11 @@ export function KitView({ kit, kinds, compact }: { kit: TestKit; kinds?: KindDef
                 )}
               </div>
               {r.labels.length > 0 && (
-                <ul className={`grid min-w-0 gap-2 ${compact ? "" : "sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]"}`}>
+                <ul
+                  className={`grid min-w-0 ${
+                    r.labels.every(bare) ? `gap-1.5 ${compact ? "grid-cols-2" : "grid-cols-[repeat(auto-fill,minmax(150px,1fr))]"}` : `gap-2 ${compact ? "" : "sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]"}`
+                  }`}
+                >
                   {r.labels.map((l, j) => (
                     <li key={j} className="min-w-0">
                       <LabelChip l={l} map={map} onOpen={openLabel} onProduct={openProduct} />
@@ -194,6 +198,9 @@ export function KitView({ kit, kinds, compact }: { kit: TestKit; kinds?: KindDef
   );
 }
 
+/** Just a code (no name, detail or products): shown as a small chip, many to a row. */
+const bare = (l: KitLabel) => !l.name && !l.detail && !l.products?.length;
+
 function LabelChip({
   l,
   map,
@@ -208,6 +215,19 @@ function LabelChip({
   lead?: boolean;
 }) {
   const k = kindOf(map, l.kind);
+  if (bare(l) && !lead)
+    return (
+      <button
+        className="kind flex w-full min-w-0 items-center gap-2 rounded-lg border bg-card px-2.5 py-1.5 text-left transition-colors hover:bg-sunken/60"
+        style={{ ["--k" as string]: `var(--k-${k.color})`, borderColor: l.kind !== "other" ? "color-mix(in srgb, var(--k) 45%, var(--line))" : undefined }}
+        onClick={() => onOpen(l)}
+        title={k.name}
+        aria-label={`Show QR for ${k.name} ${l.secret ? "" : l.code}`}
+      >
+        <KindIcon icon={k.icon} size={15} />
+        <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">{l.secret ? "••••••••" : l.code}</span>
+      </button>
+    );
   return (
     <div
       className={`kind rounded-lg border bg-card ${k.dashed ? "border-dashed" : ""} ${lead ? "border-2" : ""}`}

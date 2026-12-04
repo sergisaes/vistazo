@@ -1,10 +1,12 @@
 "use client";
-import { ArrowsLeftRight, CaretLeft, CaretRight, Columns, Scan, SelectionAll, StackSimple } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { ArrowsLeftRight, CaretLeft, CaretRight, Columns, DownloadSimple, Scan, SelectionAll, StackSimple } from "@phosphor-icons/react";
+import { useEffect, useMemo, useState } from "react";
 import { api, fileUrl } from "@/lib/client";
 import type { Asset, Revision } from "@/lib/model";
-import { isPortrait, rk, statusOf, useComparisons, useStablePairs, type Box, type Pair, type Result, type Shots } from "./compare";
+import { isPortrait, rk, serverResults, statusOf, useComparisons, useStablePairs, type Box, type Pair, type Result, type Shots } from "./compare";
+import Pins from "./Pins";
 import { ChangeBadge, Frame, Thumb } from "./Shot";
+import type { Ctx } from "./types";
 
 /** What the current version is compared with. */
 type Base = { kind: "version"; id: string; number: number } | { kind: "baseline" } | { kind: "branch" };
@@ -15,6 +17,7 @@ type BaselineData = { baseline: Shots; reviews: number; closedReviews: number };
  * one before and after, big. Phones are shown as phones, side by side.
  */
 export default function DiffView({
+  ctx,
   prev,
   cur,
   versions,
@@ -23,6 +26,7 @@ export default function DiffView({
   mobileApp,
   initial,
 }: {
+  ctx: Ctx;
   prev: Revision | null;
   cur: Revision;
   versions: { id: string; number: number }[];
@@ -58,7 +62,8 @@ export default function DiffView({
   const from: Shots | null = base?.kind === "branch" ? branch : base?.kind === "baseline" ? (baseline?.baseline ?? null) : baseId ? (loaded[baseId] ?? null) : null;
   const fromLabel = base?.kind === "branch" ? branch!.label : base?.kind === "baseline" ? "Before" : base ? `v${base.number}` : "";
   const ps = useStablePairs(from, cur, base?.kind !== "baseline");
-  const results = useComparisons(ps);
+  const known = useMemo(() => serverResults(cur), [cur]);
+  const results = useComparisons(ps, known);
   const [picked, setPicked] = useState<string | null>(initial ?? null);
 
   // Default selection: the first screen that changed (or the first one).
@@ -83,7 +88,7 @@ export default function DiffView({
   const options: [string, string][] = [
     ...(branch ? [["branch", branch.label] as [string, string]] : []),
     ...earlier.map((v) => [v.id, `v${v.number}`] as [string, string]),
-    ...(canBaseline ? [["baseline", "Before this review"] as [string, string]] : []),
+    ...(canBaseline && !branch ? [["baseline", "Before this review"] as [string, string]] : []),
   ];
   const current = base?.kind === "version" ? base.id : (base?.kind ?? "");
   const choose = (v: string) => {
@@ -199,7 +204,18 @@ export default function DiffView({
               <h3 className="min-w-0 truncate font-medium">{sel.step}</h3>
             </div>
             {sel.before && sel.after ? (
-              <ImageDiff key={rk(sel)} before={sel.before} after={sel.after} result={result} from={fromLabel} to={`v${cur.number}`} portrait={portraitOf(sel)} />
+              <ImageDiff
+                key={rk(sel)}
+                ctx={ctx}
+                pair={sel}
+                before={sel.before}
+                after={sel.after}
+                result={result}
+                from={fromLabel}
+                to={`v${cur.number}`}
+                portrait={portraitOf(sel)}
+                marked={cur.diff?.screens.find((x) => x.key === sel.key && x.before === sel.before?.pathname)?.marked}
+              />
             ) : (
               <Single
                 asset={(sel.after ?? sel.before)!}
@@ -266,7 +282,7 @@ function Zones({ boxes, cls = "" }: { boxes: Box[]; cls?: string }) {
         } as React.CSSProperties
       }
     >
-      <span className="absolute -left-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-on-accent">{i + 1}</span>
+      <span className="absolute -left-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-accent px-1 text-[11px] font-bold text-on-accent">{i + 1}</span>
     </span>
   ));
 }
@@ -284,7 +300,29 @@ function Tag({ children, now }: { children: React.ReactNode; now?: boolean }) {
   return <span className={`chip font-mono text-ink ${now ? "bg-accent-soft" : "bg-sunken"}`}>{children}</span>;
 }
 
-function ImageDiff({ before, after, result, from, to, portrait }: { before: Asset; after: Asset; result?: Result; from: string; to: string; portrait: boolean }) {
+function ImageDiff({
+  ctx,
+  pair,
+  before,
+  after,
+  result,
+  from,
+  to,
+  portrait,
+  marked,
+}: {
+  ctx: Ctx;
+  pair: Pair;
+  before: Asset;
+  after: Asset;
+  result?: Result;
+  from: string;
+  to: string;
+  portrait: boolean;
+  marked?: string;
+}) {
+  const [flowKey, stepKey] = pair.key.split("/");
+  const round = portrait ? "rounded-[17px]" : "";
   const [mode, setMode] = useState<Mode>(portrait ? "side" : "zones");
   const [cut, setCut] = useState(50);
   const [opacity, setOpacity] = useState(50);
@@ -316,6 +354,12 @@ function ImageDiff({ before, after, result, from, to, portrait }: { before: Asse
           ))}
         </div>
         {note && <span className="text-xs text-muted">{note}</span>}
+        {marked && (
+          <a href={fileUrl(marked)} download className="btn btn-sm btn-quiet ml-auto" title="Before and after with the changes marked (PNG)">
+            <DownloadSimple size={16} aria-hidden />
+            <span className="max-sm:sr-only">PNG</span>
+          </a>
+        )}
       </div>
 
       {mode === "side" && (
@@ -325,10 +369,10 @@ function ImageDiff({ before, after, result, from, to, portrait }: { before: Asse
               <figcaption>
                 <Tag now={i === 1}>{i ? to : from}</Tag>
               </figcaption>
-              <Frame portrait={portrait}>
+              <Frame portrait={portrait} clip={i === 0}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={fileUrl(x.pathname)} alt={`Screenshot of ${i ? to : from}`} className={img} />
-                {i === 1 && <Zones boxes={boxes} />}
+                <img src={fileUrl(x.pathname)} alt={`Screenshot of ${i ? to : from}`} className={`${img} ${i ? round : ""}`} />
+                {i === 1 && <Pins ctx={ctx} asset={after} flowKey={flowKey} stepKey={stepKey} zones={boxes} rounded={round} />}
               </Frame>
             </figure>
           ))}
@@ -336,10 +380,10 @@ function ImageDiff({ before, after, result, from, to, portrait }: { before: Asse
       )}
       {mode === "zones" && (
         <div className={stage}>
-          <Frame portrait={portrait}>
+          <Frame portrait={portrait} clip={false}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to} with the changed zones marked`} className={img} />
-            <Zones boxes={boxes} />
+            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to} with the changed zones marked`} className={`${img} ${round}`} />
+            <Pins ctx={ctx} asset={after} flowKey={flowKey} stepKey={stepKey} zones={boxes} rounded={round} />
           </Frame>
         </div>
       )}

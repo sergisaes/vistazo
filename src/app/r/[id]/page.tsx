@@ -10,7 +10,7 @@ import Overview, { type Go } from "@/components/review/Overview";
 import Versions from "@/components/review/Versions";
 import type { Ctx, ReviewData } from "@/components/review/types";
 import Workspace, { type Panel, type View } from "@/components/review/Workspace";
-import { Avatar, ErrorNote, MoreMenu, PrLink, StateLabel } from "@/components/ui";
+import { Avatar, ErrorNote, MoreMenu, PrLink, StateLabel, prNumber } from "@/components/ui";
 import { api } from "@/lib/client";
 import { latestVerdicts, nextStep, stageLabel, stageOf, type Action } from "@/lib/flow";
 import type { Anchor, Comment } from "@/lib/model";
@@ -37,6 +37,7 @@ function readTab(): Tab {
   if (q.has("versions") || q.has("versiones")) return { ...base, tab: "versions" };
   return base;
 }
+
 
 export default function ReviewPage() {
   const { id } = useParams<{ id: string }>();
@@ -165,7 +166,7 @@ export default function ReviewPage() {
     <>
       <TopBar>
         {me.kind === "user" ? <Crumb href={`/p/${p.id}`}>{p.name}</Crumb> : <Crumb>{p.name}</Crumb>}
-        <Crumb>#{rv.number}</Crumb>
+        <Crumb>#{prNumber(rv.prUrl) ?? rv.number}</Crumb>
       </TopBar>
 
       <header className="border-b border-line bg-card">
@@ -181,7 +182,7 @@ export default function ReviewPage() {
           <div className="flex flex-col gap-4 md:flex-row md:items-start">
             <div className="min-w-0 flex-1">
               <h1 className="text-2xl font-semibold leading-tight tracking-tight text-balance md:text-[30px]">
-                {rv.title} <span className="font-normal text-muted tabular">#{rv.number}</span>
+                {rv.title} <span className="font-normal text-muted tabular">#{prNumber(rv.prUrl) ?? rv.number}</span>
               </h1>
               <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-sm text-muted">
                 <StateLabel stage={stage} label={label} size="lg" />

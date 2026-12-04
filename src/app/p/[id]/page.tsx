@@ -1,10 +1,10 @@
 "use client";
-import { ChatCircle, CheckCircle, GearSix, GitBranch, GitPullRequest, ListChecks, LockSimple, MagnifyingGlass, Plus, Pulse, XCircle } from "@phosphor-icons/react";
+import { ChatCircle, CheckCircle, GearSix, GitBranch, GithubLogo, GitPullRequest, ListChecks, LockSimple, MagnifyingGlass, Plus, Pulse, XCircle } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import TopBar, { Crumb } from "@/components/TopBar";
-import { Ago, AppMark, Avatar, CopyButton, ErrorNote, PrLink, StateLabel, plural } from "@/components/ui";
+import { Ago, AppMark, Avatar, CopyButton, ErrorNote, PrLink, StateLabel, plural, prNumber } from "@/components/ui";
 import { KindIcon } from "@/components/review/Kit";
 import { Thumb } from "@/components/review/Shot";
 import Integrations from "@/components/Integrations";
@@ -14,7 +14,8 @@ import type { ReviewSummary } from "@/lib/revisions";
 
 type Check = { id?: string; title: string; description?: string; flowKey?: string };
 type Data = {
-  project: { id: string; name: string; context: string; checklist: Check[]; platform: string | null; kinds: KindDef[] };
+  project: { id: string; name: string; context: string; checklist: Check[]; platform: string | null; kinds: KindDef[]; repo: string | null; baseBranch: string | null; loose: boolean };
+  baselines: { branch: string; screens: number; updatedAt: number }[];
   members: { id: string; name: string; email: string; role: string }[];
   reviews: ReviewSummary[];
   me: { id?: string; role: string; can: Record<string, boolean> };
@@ -76,6 +77,7 @@ export default function AppPage() {
                     <h1 className="text-[28px] font-semibold leading-tight tracking-tight">{d.project.name}</h1>
                     {d.project.platform && <span className="chip border border-line text-muted">{PLATFORM[d.project.platform]}</span>}
                   </div>
+                  <RepoLine d={d} />
                   {d.project.context && <p className="mt-2 line-clamp-2 max-w-[72ch] text-[15px] text-muted">{d.project.context}</p>}
                 </div>
                 {d.me.can.publish && (
@@ -129,6 +131,31 @@ export default function AppPage() {
         )}
       </main>
     </>
+  );
+}
+
+/** The repo and the branch PRs are compared with: what "project" means here. */
+function RepoLine({ d }: { d: Data }) {
+  const p = d.project;
+  if (p.loose) return null;
+  const base = d.baselines.find((b) => b.branch === p.baseBranch) ?? (d.baselines.length === 1 ? d.baselines[0] : null);
+  if (!p.repo && !base) return null;
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+      {p.repo && (
+        <a href={`https://github.com/${p.repo}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-mono text-[13px] hover:text-ink">
+          <GithubLogo size={15} aria-hidden />
+          {p.repo}
+        </a>
+      )}
+      {base && (
+        <span className="inline-flex items-center gap-1.5" title={`Every PR is compared with ${base.branch} on its own`}>
+          <GitBranch size={15} aria-hidden />
+          <span className="font-mono text-[13px] text-ink">{base.branch}</span>
+          <span className="tabular">· {plural(base.screens, "screen", "screens")}</span>
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -205,8 +232,9 @@ function Reviews({ d }: { d: Data }) {
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
                   <span className="tabular">
-                    #{r.number} · v{r.version}
+                    {prNumber(r.prUrl) ? `#${prNumber(r.prUrl)}` : `#${r.number}`} · v{r.version}
                   </span>
+                  {r.diff && <DiffDots d={r.diff} />}
                   <span className="inline-flex items-center gap-1">
                     <Avatar name={r.author.name} size={16} /> {r.author.name}, <Ago t={r.updatedAt} />
                   </span>
@@ -226,7 +254,12 @@ function Reviews({ d }: { d: Data }) {
               {r.thumbs.length > 0 && (
                 <span className="hidden shrink-0 items-center gap-1 md:flex" aria-hidden>
                   {r.thumbs.slice(0, 3).map((t) => (
-                    <Thumb key={t.pathname} asset={t} portrait={t.portrait ?? d.project.platform === "mobile"} mini />
+                    <span key={t.pathname} className="relative">
+                      <Thumb asset={t} portrait={t.portrait ?? d.project.platform === "mobile"} mini className={t.status === "same" ? "opacity-50" : ""} />
+                      {(t.status === "changed" || t.status === "new") && (
+                        <span className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-card ${t.status === "new" ? "bg-ok" : "bg-accent"}`} />
+                      )}
+                    </span>
                   ))}
                   {r.screens > 3 && <span className="ml-1 text-xs tabular text-muted">+{r.screens - 3}</span>}
                 </span>
@@ -263,6 +296,29 @@ function Reviews({ d }: { d: Data }) {
         </ul>
       </div>
     </section>
+  );
+}
+
+
+/** What changed against the base branch, as dots: ● changed ● new ● removed. */
+function DiffDots({ d }: { d: NonNullable<ReviewSummary["diff"]> }) {
+  const items = [
+    [d.changed, "bg-accent", "changed"],
+    [d.added, "bg-ok", "new"],
+    [d.removed, "bg-bad", "removed"],
+  ] as const;
+  if (!items.some(([n]) => n)) return <span className="text-xs">= {d.label}</span>;
+  return (
+    <span className="inline-flex items-center gap-2.5" title={`Compared with ${d.label}`}>
+      {items.map(([n, cls, l]) =>
+        n ? (
+          <span key={l} className="inline-flex items-center gap-1 tabular" aria-label={`${n} ${l}`}>
+            <span aria-hidden className={`h-2 w-2 rounded-full ${cls}`} />
+            {n}
+          </span>
+        ) : null,
+      )}
+    </span>
   );
 }
 
@@ -351,6 +407,8 @@ function Settings({ d, reload }: { d: Data; reload: () => void }) {
   const [context, setContext] = useState(d.project.context);
   const [items, setItems] = useState<Check[]>(d.project.checklist);
   const [platform, setPlatform] = useState(d.project.platform ?? "web");
+  const [repo, setRepo] = useState(d.project.repo ?? "");
+  const [baseBranch, setBaseBranch] = useState(d.project.baseBranch ?? "");
   const [kinds, setKinds] = useState<KindDef[]>(d.project.kinds ?? []);
   const [saved, setSaved] = useState("");
   const [links, setLinks] = useState<Link_[]>([]);
@@ -381,7 +439,7 @@ function Settings({ d, reload }: { d: Data; reload: () => void }) {
   };
   async function save() {
     await run(async () => {
-      await api(`/api/projects/${pid}`, { method: "PATCH", json: { context, platform, kinds: kinds.filter((k) => k.key.trim() && k.name.trim()), checklist: items.filter((i) => i.title.trim()) } });
+      await api(`/api/projects/${pid}`, { method: "PATCH", json: { context, platform, repo: repo.trim(), baseBranch: baseBranch.trim(), kinds: kinds.filter((k) => k.key.trim() && k.name.trim()), checklist: items.filter((i) => i.title.trim()) } });
       setSaved("Saved");
       reload();
       setTimeout(() => setSaved(""), 2000);
@@ -401,6 +459,18 @@ function Settings({ d, reload }: { d: Data; reload: () => void }) {
         </h2>
         <p className="hint">Every reviewer sees it, and it goes into the prompt for your agent. What it is, who it is for, what not to touch.</p>
         <textarea className="input mt-3" rows={6} value={context} disabled={!can} onChange={(e) => setContext(e.target.value)} aria-labelledby="s-about" />
+
+        <h2 className="section-title mt-8">Repository</h2>
+        <p className="hint">PRs are compared on their own with how the base branch looks (its baseline: CI captures, base shots, approved reviews).</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <input className="input font-mono" value={repo} disabled={!can} onChange={(e) => setRepo(e.target.value)} placeholder="owner/name" aria-label="Repository" />
+          <input className="input font-mono" value={baseBranch} disabled={!can} onChange={(e) => setBaseBranch(e.target.value)} placeholder={d.baselines[0]?.branch ?? "develop"} aria-label="Base branch" list="branches" />
+          <datalist id="branches">
+            {d.baselines.map((b) => (
+              <option key={b.branch} value={b.branch} />
+            ))}
+          </datalist>
+        </div>
 
         <h2 className="section-title mt-8">How it’s tested</h2>
         <p className="hint">Changes the wording and what reviewers get: for a mobile app, “On mobile” with an Expo QR, deep link or download.</p>

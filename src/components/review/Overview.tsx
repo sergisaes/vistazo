@@ -1,14 +1,15 @@
 "use client";
 import { ChatCircle, CheckCircle, GitBranch, LockSimple, PencilSimple, UploadSimple, XCircle } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Ago, Avatar, CircuitList, CopyButton, PrLink } from "@/components/ui";
 import { latestVerdicts, type Stage } from "@/lib/flow";
 import { kitSize } from "@/lib/kit";
 import type { Comment, Verdict } from "@/lib/model";
 import { Item } from "./CommentList";
-import { isPortrait, rk, statusOf, useComparisons, useStablePairs, type Pair } from "./compare";
+import { isPortrait, rk, serverResults, statusOf, useComparisons, useStablePairs, type Pair } from "./compare";
 import { ChangeBadge, Thumb } from "./Shot";
 import OpenApp, { waysToOpen } from "./OpenApp";
+import { screenChecks } from "@/lib/checks";
 import { TestPlan } from "./TestPlan";
 import type { Ctx, ReviewData } from "./types";
 
@@ -94,7 +95,7 @@ export default function Overview({
           </div>
         </article>
 
-        {((rv.testPlan?.length ?? 0) > 0 || p.checklist.length > 0 || me.can.manage) && (
+        {((rv.testPlan?.length ?? 0) > 0 || p.checklist.length > 0 || screenChecks(ctx.data.revision).length > 0 || me.can.manage) && (
           <section className="box" aria-labelledby="o-test">
             <header className="box-head">
               <h2 id="o-test" className="font-semibold">
@@ -102,7 +103,7 @@ export default function Overview({
               </h2>
             </header>
             <div className="px-4 py-3">
-              <TestPlan ctx={ctx} />
+              <TestPlan ctx={ctx} go={go} thumbs={false} />
             </div>
           </section>
         )}
@@ -275,7 +276,8 @@ function Glance({ ctx, go }: { ctx: Ctx; go: Go }) {
   const mobileApp = project.platform === "mobile";
   const base = r.base?.flows.length ? r.base : previous;
   const compared = useStablePairs(base, r, false);
-  const results = useComparisons(compared);
+  const known = useMemo(() => serverResults(r), [r]);
+  const results = useComparisons(compared, known);
   const shots: Pair[] = base ? compared : r.flows.flatMap((f) => f.steps.map((s) => ({ flow: f.title, step: s.title, key: `${f.key}/${s.key}`, after: s.assets.find((a) => a.kind === "image") })));
   if (!shots.some((x) => x.after)) return null;
   return (

@@ -170,3 +170,43 @@ export function groupCells(on: Uint8Array, cols: number, rows: number, minCells 
   }
   return out.sort((p, q) => p.y0 - q.y0 || p.x0 - q.x0);
 }
+
+/**
+ * Plain diff of two RGBA images already drawn at the same size (W×H). Used when the
+ * screenshots have different widths or can't be aligned: both are scaled to the width of
+ * the "now" one first. `hNow` is the height of the "now" image inside H (the rest is padding).
+ */
+export function plainDiff(A: Uint8ClampedArray, B: Uint8ClampedArray, W: number, H: number, hNow: number, cell = 8): Omit<PixelDiff, "moved"> {
+  const cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
+  const hits = new Uint16Array(cols * rows);
+  let changed = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (differs(A, i, B, i)) {
+        changed++;
+        hits[Math.floor(y / cell) * cols + Math.floor(x / cell)]++;
+      }
+    }
+  const on = new Uint8Array(cols * rows);
+  for (let i = 0; i < on.length; i++) on[i] = hits[i] > cell * cell * 0.04 ? 1 : 0;
+  const boxes: Box[] = [];
+  for (const g of groupCells(on, cols, rows, 2)) {
+    const top = Math.min(1, (g.y0 * cell) / hNow), bottom = Math.min(1, ((g.y1 + 1) * cell) / hNow);
+    if (bottom > top) boxes.push({ x: (g.x0 * cell) / W, y: top, w: Math.min(1, ((g.x1 + 1) * cell) / W) - (g.x0 * cell) / W, h: bottom - top });
+  }
+  return { pct: (changed / (W * H)) * 100, boxes };
+}
+
+/** A phone's status bar (clock, battery, notifications) changes in every capture: not a change. */
+export const inStatusBar = (z: Box, w: number, h: number) => h / w > 1.6 && z.y < 0.035 && z.y + z.h <= 0.06;
+
+/** Working size for the plain diff: fast and enough to find zones. */
+export const PLAIN_W = 320;
+
+export const movedNote = (moved: number, hA: number, hB: number) => {
+  const px = Math.abs(hA - hB);
+  return moved > 0 ? `Some content moved${px ? ` (the screen is ${px}px ${hB > hA ? "taller" : "shorter"})` : ""}: what only moved is not marked.` : undefined;
+};
+export const sizeNote = (wA: number, hA: number, wB: number, hB: number) =>
+  Math.abs(wA / hA - wB / hB) > 0.02 ? `The screen changed size (${wA}×${hA} to ${wB}×${hB}).` : undefined;

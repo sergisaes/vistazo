@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { capture, client, env, fromDir, gitBranch, gitCommit, latestRevision, loadConfig, loadKit, prForBranch, publish } from "../lib/core.mjs";
+import { capture, client, downloadDiff, env, fromDir, gitBranch, gitCommit, latestRevision, loadConfig, loadKit, prForBranch, publish, publishBaseline, scanKit } from "../lib/core.mjs";
 
 const HELP = `vistazo: visual review for people who build with agents
 
@@ -37,6 +37,22 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
       version on their own. Without --pr, the PR comes from the GitHub Actions event
       or from gh (read only). The commit (meta.commit) is sent so that, with the
       GitHub integration on, the vistazo/review check lands on the right commit.
+
+      Without --base-shots Vistazo compares on its own with the baseline of the branch
+      the PR merges into (--target, or "baseBranch" in vistazo.json, or the only one).
+
+  vistazo baseline --branch develop (--capture | --shots dir) [--default]
+      What a branch looks like now: run it in CI on develop/main after each merge.
+      Every PR is then compared with it automatically, nobody uploads "before" shots.
+
+  vistazo diff [<versionId>] [--out dir] [--json]
+      What changed in your branch's latest version, computed by Vistazo: one PNG per
+      changed screen (before | after, changes numbered), ready to attach to the PR.
+
+  vistazo kit [--out kit.json]
+      Builds a test kit from the test data the repo already has (fixtures, seeds, E2E
+      data: slots, users, products…). Never takes passwords or tokens. Check it, then
+      publish with --kit kit.json (or --kit auto to build it on the fly).
 
   vistazo feedback [<versionId>] [--json]
       Prompt for your agent (default) or JSON, for your branch's review. Comments that
@@ -72,6 +88,8 @@ const { values: o, positionals } = parseArgs({
     review: { type: "string" },
     pr: { type: "string" },
     "test-data": { type: "string" },
+    target: { type: "string" },
+    default: { type: "boolean" },
     json: { type: "boolean" },
     help: { type: "boolean", short: "h" },
   },
@@ -90,6 +108,20 @@ async function main() {
   e.url ||= (cfg.url || "").replace(/\/$/, "");
   const project = e.project || cfg.project;
   const baseUrl = o["live-url"] || cfg.baseUrl;
+
+  if (cmd === "kit") {
+    const { kit, files, skipped } = await scanKit();
+    for (const f of files) log(`  · ${f}`);
+    for (const x of skipped) log(`  ⨯ left out (looks secret): ${x}`);
+    const n = kit.pages.reduce((a, p) => a + p.rows.reduce((b, r) => b + r.labels.length, 0), 0);
+    log(`${n} label(s) in ${kit.pages.length} page(s)`);
+    const json = JSON.stringify(kit, null, 2);
+    if (o.out) {
+      await (await import("node:fs/promises")).writeFile(o.out, json);
+      return console.log(o.out);
+    }
+    return console.log(json);
+  }
 
   if (cmd === "capture") {
     const out = o.out || path.join(os.tmpdir(), `vistazo-${Date.now()}`);
@@ -119,14 +151,15 @@ async function main() {
       ...(o.deeplink ? [{ kind: "deeplink", label: "Deep link", url: o.deeplink }] : []),
       ...(o.download ? [{ kind: "download", label: "Download the app", url: o.download }] : []),
     ];
-    const testKit = await loadKit(o.kit || cfg.kit, o.kit ? process.cwd() : cfg._dir);
+    const testKit = o.kit === "auto" || cfg.kit === "auto" ? (await scanKit()).kit : await loadKit(o.kit || cfg.kit, o.kit ? process.cwd() : cfg._dir);
     const platform = o.platform || cfg.platform;
-    const app = platform || cfg.kinds ? { ...(platform ? { platform } : {}), ...(cfg.kinds ? { kinds: cfg.kinds } : {}) } : undefined;
+    const look = { ...(platform ? { platform } : {}), ...(cfg.kinds ? { kinds: cfg.kinds } : {}), ...(cfg.baseBranch ? { baseBranch: cfg.baseBranch } : {}), ...(cfg.repo ? { repo: cfg.repo } : {}) };
+    const app = Object.keys(look).length ? look : undefined;
     const meta = Object.fromEntries((o.meta || []).map((m) => m.split(/=(.*)/s).slice(0, 2)));
     const branch = o.branch || gitBranch();
     const review = o.review
       ? { id: o.review }
-      : { branch, prUrl: o.pr || prForBranch(), testData: o["test-data"], testKit };
+      : { branch, prUrl: o.pr || prForBranch(), testData: o["test-data"], testKit, target: o.target || process.env.GITHUB_BASE_REF || undefined };
     if (o.review && testKit) review.testKit = testKit;
     if (branch && !meta.branch) meta.branch = branch;
     const commit = gitCommit();
@@ -140,6 +173,29 @@ async function main() {
         : `✓ v${r.number} in review #${r.review.number}${r.carried ? ` (${r.carried} open comment(s) carried over to this version)` : ""}`,
     );
     return console.log(r.url);
+  }
+
+  if (cmd === "baseline") {
+    const branch = o.branch || gitBranch();
+    if (!branch) throw new Error("Missing --branch");
+    let flows;
+    if (o.capture) flows = await capture(cfg, { baseUrl, outDir: o.out || path.join(os.tmpdir(), `vistazo-${Date.now()}`), log });
+    else if (o.shots || o.assets) flows = await fromDir(o.shots || o.assets, cfg);
+    else throw new Error("Use --capture or --shots dir");
+    const r = await publishBaseline(api, project, { branch, flows, origin: o.capture ? "playwright" : "external", makeDefault: !!o.default, log });
+    log(`✓ ${r.screens} screen(s) on the ${r.branch} baseline`);
+    return;
+  }
+
+  if (cmd === "diff") {
+    const id = !arg || arg === "latest" ? await latestRevision(api, project, o.branch || gitBranch()) : arg;
+    const out = o.out || path.join(os.tmpdir(), `vistazo-diff-${id}`);
+    const { diff, saved } = await downloadDiff(api, id, out, e);
+    if (!diff) return log("Nothing to compare with yet (no baseline and no earlier version).");
+    if (o.json) return console.log(JSON.stringify({ ...diff, files: saved }, null, 2));
+    log(`vs ${diff.label}: ${diff.changed} changed, ${diff.added} new, ${diff.removed} removed, ${diff.same} same`);
+    for (const f of saved) console.log(f);
+    return;
   }
 
   if (cmd === "feedback") {

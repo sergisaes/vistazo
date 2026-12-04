@@ -343,3 +343,118 @@ export async function latestRevision(api, project, branch = gitBranch()) {
   if (!r) throw new Error("The app has no reviews");
   return r.latestRevisionId;
 }
+
+/** Screenshots of a branch as it is now (CI on develop/main): they become its baseline. */
+export async function publishBaseline(api, project, { branch, flows, origin = "playwright", makeDefault = false, log = console.error }) {
+  const out = [];
+  for (const f of flows) {
+    const steps = [];
+    for (const s of f.steps) {
+      const assets = [];
+      for (const file of s.files || []) if (typeOf(file).startsWith("image/")) assets.push(await upload(api, project, file, origin));
+      if (assets.length) steps.push({ key: s.key, title: s.title, assets });
+      log(`  ⬆ ${f.key}/${s.key}`);
+    }
+    if (steps.length) out.push({ key: f.key, title: f.title, steps });
+  }
+  return api.post(`/api/projects/${project}/baselines`, { branch, flows: out, ...(makeDefault ? { default: true } : {}) });
+}
+
+/** Downloads the images Vistazo generated with the changes marked (one per changed screen). */
+export async function downloadDiff(api, revisionId, outDir, { url, key }) {
+  const { diff, files } = await api.get(`/api/revisions/${revisionId}/diff?compute`);
+  if (!diff) return { diff: null, saved: [] };
+  await mkdir(outDir, { recursive: true });
+  const saved = [];
+  for (const [k, href] of Object.entries(files)) {
+    const res = await fetch(href.startsWith("http") ? href : url + href, { headers: { Authorization: `Bearer ${key}` } });
+    if (!res.ok) continue;
+    const f = path.join(outDir, `${k.replace(/\//g, "__")}.png`);
+    await writeFile(f, Buffer.from(await res.arrayBuffer()));
+    saved.push(f);
+  }
+  return { diff, saved };
+}
+
+// ---------- Test kit from what the repo already has ----------
+
+const SECRET = /pass(word)?|pwd|secret|token|api[-_]?key|private|credential|auth/i;
+const KIND_BY_NAME = [
+  [/slot|location|ubicaci|bin|shelf|rack|zone/i, "location"],
+  [/user|email|login|account/i, "user"],
+  [/product|sku|ean|barcode|item|article/i, "product"],
+  [/card/i, "card"],
+  [/url|link/i, "link"],
+  [/code|qr|tag|label|pallet|palet|bag|bolsa|handbag/i, "code"],
+];
+const kindFor = (name) => KIND_BY_NAME.find(([re]) => re.test(name))?.[1] ?? "other";
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "android", "ios", "Pods", "coverage", ".expo", "vendor"]);
+const DATA_FILE = /(fixture|seed|test[-_]?data|mock|sample|slots|users|products|e2e|kit)[^/]*\.json$/i;
+const DATA_DIR = /(^|\/)(e2e|tests?|fixtures?|seeds?|mocks?|__fixtures__|testdata|cypress|maestro|playwright)(\/|$)/i;
+
+/**
+ * Builds a test kit from data the repo already has for its tests: JSON fixtures, seeds,
+ * E2E data (slots, users, products…). Each list of values becomes a page of labels to
+ * scan or copy. Anything that looks like a password or token is left out, always: the
+ * kit is shown to reviewers. The result is for YOU to check before publishing it.
+ */
+export async function scanKit(root = gitRoot() || process.cwd(), { max = 60 } = {}) {
+  const files = [];
+  const walk = async (dir, depth = 0) => {
+    if (depth > 7 || files.length > 200) return;
+    let entries = [];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.name.startsWith(".") && e.name !== ".maestro") continue;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) await walk(full, depth + 1);
+      } else if (e.isFile() && DATA_FILE.test(e.name) && DATA_DIR.test(path.relative(root, full))) files.push(full);
+    }
+  };
+  await walk(root);
+  const pages = [];
+  const skipped = [];
+  for (const f of files) {
+    let data;
+    try {
+      if ((await stat(f)).size > 2e6) continue;
+      data = JSON.parse(await readFile(f, "utf8"));
+    } catch {
+      continue;
+    }
+    const rows = [];
+    const visit = (v, name, depth) => {
+      if (depth > 3 || rows.length >= 20) return;
+      if (SECRET.test(name)) return void skipped.push(`${path.relative(root, f)}: ${name}`);
+      if (Array.isArray(v)) {
+        const scalars = v.filter((x) => typeof x === "string" || typeof x === "number").map(String).filter((x) => x.length && x.length <= 120);
+        if (scalars.length >= 2) {
+          const kind = kindFor(name);
+          rows.push({ title: name, icon: kind, labels: scalars.slice(0, max).map((code) => ({ kind, code })) });
+          return;
+        }
+        // Array of objects: a label per object, from its most code-like field.
+        const objs = v.filter((x) => x && typeof x === "object" && !Array.isArray(x));
+        if (objs.length >= 2) {
+          const keys = Object.keys(objs[0]).filter((k) => !SECRET.test(k));
+          const codeKey = keys.find((k) => /code|ean|sku|barcode|email|user|id$|name/i.test(k) && typeof objs[0][k] !== "object");
+          const nameKey = keys.find((k) => /name|title|label|description/i.test(k) && k !== codeKey);
+          if (codeKey) {
+            const kind = kindFor(`${name} ${codeKey}`);
+            rows.push({ title: name, icon: kind, labels: objs.slice(0, max).filter((o) => o[codeKey] != null).map((o) => ({ kind, code: String(o[codeKey]).slice(0, 400), ...(nameKey && o[nameKey] ? { name: String(o[nameKey]).slice(0, 120) } : {}) })) });
+          }
+          return;
+        }
+      }
+      if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) visit(x, k, depth + 1);
+    };
+    visit(data, path.basename(f, ".json"), 0);
+    if (rows.length) pages.push({ title: path.basename(f, ".json"), rows, meta: [{ label: "From", value: path.relative(root, f) }] });
+  }
+  return { kit: { title: "Test data from the repo", pages }, files: files.map((f) => path.relative(root, f)), skipped };
+}

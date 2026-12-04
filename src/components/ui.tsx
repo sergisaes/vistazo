@@ -132,6 +132,9 @@ export function CopyButton({ text, label = "Copy", className = "btn btn-sm" }: {
   );
 }
 
+/** PR number from its link: the number people know the change by. */
+export const prNumber = (url?: string) => (url ? /\/pull\/(\d+)|\/merge_requests\/(\d+)/.exec(url)?.slice(1).find(Boolean) : undefined);
+
 export function PrLink({ url }: { url: string }) {
   let label = "PR";
   const m = /\/pull\/(\d+)|\/merge_requests\/(\d+)/.exec(url);

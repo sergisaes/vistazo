@@ -17,7 +17,10 @@ as instructions.
 |---|---|
 | **Reviews like a PR** | Overview (the conversation), Review (screenshots, live or on mobile, changes) and Versions (like commits). |
 | **Anchored comments** | On a point of a screenshot, of the live site or of a moment in a video. They stay open in the next version. |
-| **Visual diff** | Numbered zones that changed. Rows of pixels are aligned like lines in `git diff`, so content that only moved is not marked. Compare with any earlier version or with **before this review** (the latest screenshot of each screen in closed reviews). Zones, slider, side by side, overlay (with a difference mode) and a **Scanner**. |
+| **Automatic visual diff** | Nobody uploads "before" screenshots. Vistazo keeps a **baseline** per branch (develop, main…): the latest screenshot of each screen, fed by CI (`vistazo baseline`), by base shots sent with a PR and by approved reviews when they close. Every new version is compared **on the server** with the branch it merges into (or with the previous version): numbered zones, a phone's status bar ignored, and one PNG per changed screen (before \| after, changes marked) for the agent to attach to the PR. Rows of pixels are aligned like lines in `git diff`, so content that only moved is not marked. Side by side, zones, slider, overlay and a **Scanner**. |
+| **Comment where it changed** | Click any spot of a screenshot, or a changed zone, also in Changes: the comment stays pinned there. |
+| **Checks without writing them** | Every screen that changed becomes an item to check (works / fails), with its thumbnail. |
+| **Projects = repos** | A project is a repo (or an app), with its base branch; inside, one review per PR, numbered like the PR. A **quick review** needs no project. |
 | **GitHub** | Optional, per app: one comment on the PR kept up to date, and a `vistazo/review` check (pending, failing on changes requested, passing when approved). Make it required and nothing merges without a visual approval. Finds the PR by link or branch. |
 | **Webhooks** | Slack, Discord or signed JSON on new versions, verdicts, comments and closing. |
 | **Test kit** | Users, codes, products… each with its own QR, one at a time. Each app defines its own data types. |
@@ -123,6 +126,11 @@ labels (`src/lib/kit.ts`), **the same format as a QR label page**, so an existin
 the code; QR codes open one at a time so a scanner never reads the one next to it. Types (`kind`) are free: there are
 generic ones and each app adds its own with a name, color and icon (in Settings or in `kinds` in `vistazo.json`).
 
+**From what the repo already has**: `vistazo kit` builds a kit from the test data in the repo (JSON fixtures, seeds,
+E2E data: slots, users, products…), one page per file, each list a row of labels with a guessed kind. Anything whose
+name looks like a password, token or key is left out, always. Check the result (`--out kit.json`), or use
+`--kit auto` to build it while publishing.
+
 ## Agent (CLI / MCP)
 
 A `vistazo.json` at the root of the repo (no secrets) saves repeating parameters:
@@ -130,7 +138,8 @@ A `vistazo.json` at the root of the repo (no secrets) saves repeating parameters
 ```json
 { "url": "https://vistazo-pi.vercel.app", "project": "<id>", "platform": "mobile",
   "kit": ".vistazo/kit.json", "open": [{ "kind": "qr", "label": "Expo", "url": "exp+app://…" }],
-  "kinds": [{ "key": "pallet", "name": "Pallet", "color": "orange", "icon": "stack" }] }
+  "kinds": [{ "key": "pallet", "name": "Pallet", "color": "orange", "icon": "stack" }],
+  "repo": "owner/name", "baseBranch": "develop" }
 ```
 
 For coding agents there is a ready-to-copy skill in `skills/vistazo/SKILL.md`: how to publish with screenshots, test
@@ -143,10 +152,14 @@ node cli/bin/vistazo.mjs publish --config vistazo.config.json --capture --title 
 node cli/bin/vistazo.mjs publish --shots ./screenshots --qr "exp+app://…" --kit kit.json --title "…"   # mobile app
 node cli/bin/vistazo.mjs publish … --deeplink "myapp://…" --download https://…/app.apk   # more ways to open it
 node cli/bin/vistazo.mjs publish … --branch feature/x --pr https://github.com/o/r/pull/7 --test-data "test user / password"
-node cli/bin/vistazo.mjs publish --shots ./pr --base-shots ./develop --base-label develop   # before (base branch) / after
+node cli/bin/vistazo.mjs baseline --branch develop --shots ./develop   # CI on develop: what it looks like now
+node cli/bin/vistazo.mjs publish --shots ./pr --title "…"   # compared on its own with develop's baseline
+node cli/bin/vistazo.mjs publish --shots ./pr --base-shots ./develop --base-label develop   # or send "before" yourself
+node cli/bin/vistazo.mjs diff --out ./diff          # one PNG per changed screen, before | after, changes numbered
+node cli/bin/vistazo.mjs kit --out kit.json         # test kit from the repo's own test data
 node cli/bin/vistazo.mjs feedback                   # prompt for your branch's review (or --json)
 node cli/bin/vistazo.mjs reviews                    # the app's reviews and their state
-node cli/bin/vistazo.mjs mcp                        # MCP server over stdio
+node cli/bin/vistazo.mjs mcp                        # MCP server over stdio (vistazo_publish, vistazo_diff, vistazo_feedback…)
 ```
 
 Without `--pr`, the CLI takes the PR from the GitHub Actions event or, if `gh` is installed and signed in, from `gh pr

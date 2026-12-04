@@ -1,6 +1,7 @@
 "use client";
 import { Browser, DeviceMobile, GitDiff, Images } from "@phosphor-icons/react";
 import { useState } from "react";
+import { screenChecks } from "@/lib/checks";
 import { kitSize } from "@/lib/kit";
 import CommentList from "./CommentList";
 import DiffView from "./DiffView";
@@ -33,8 +34,9 @@ export default function Workspace({
 }) {
   const { revision: r, review: rv, previous, comments, project: p } = ctx.data;
   const hasKit = kitSize(rv.testKit) > 0 || !!rv.testData?.trim();
-  const items = (rv.testPlan?.length ?? 0) + p.checklist.length;
-  const done = [...(rv.testPlan ?? []), ...p.checklist].filter((i) => r.checks[i.id]?.status === "ok").length;
+  const all = [...(rv.testPlan ?? []), ...p.checklist, ...screenChecks(r)];
+  const items = all.length;
+  const done = all.filter((i) => r.checks[i.id]?.status === "ok").length;
   const [panel, setPanel] = useState<Panel>(initial ?? (hasKit ? "kit" : "comments"));
   const open = comments.filter((c) => c.status === "open").length;
   // When a comment is created or pointed at, the panel shows the comments
@@ -86,7 +88,7 @@ export default function Workspace({
               <OpenApp revision={r} />
             </div>
           ))}
-        {view === "changes" && <DiffView prev={previous} cur={r} versions={ctx.data.versions} reviewId={rv.id} canBaseline={ctx.data.me.kind === "user"} mobileApp={p.platform === "mobile" || mobile} initial={flow} />}
+        {view === "changes" && <DiffView ctx={ctx} prev={previous} cur={r} versions={ctx.data.versions} reviewId={rv.id} canBaseline={ctx.data.me.kind === "user"} mobileApp={p.platform === "mobile" || mobile} initial={flow} />}
       </div>
 
       <aside className="min-w-0 xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100dvh-5.5rem)] xl:overflow-y-auto xl:pr-1" aria-label="Review panel">

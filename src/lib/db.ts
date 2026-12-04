@@ -34,4 +34,5 @@ export const col = {
   comments: () => db().collection("comments"),
   reviews: () => db().collection("reviews"),
   integrations: () => db().collection("integrations"),
+  baselines: () => db().collection("baselines"),
 };

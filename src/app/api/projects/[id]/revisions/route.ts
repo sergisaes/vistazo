@@ -1,9 +1,11 @@
+import { after } from "next/server";
 import { access, need } from "@/lib/auth";
 import { col } from "@/lib/db";
 import { handle, ok } from "@/lib/http";
 import { notify } from "@/lib/integrations";
 import type { Revision } from "@/lib/model";
 import { ensureMigrated, publishRevision, publishSchema } from "@/lib/revisions";
+import { computeDiff } from "@/lib/visualdiff";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -29,6 +31,8 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
   const input = publishSchema.parse(await req.json());
   const { revision, review, created, carried } = await publishRevision(a, input);
   notify(req, { type: "published", reviewId: review.id, actor: a.author });
+  // What changed, compared on the server once the response is out.
+  after(() => computeDiff(revision.id).catch((e) => console.error("diff", revision.id, e)));
   const origin = new URL(req.url).origin;
   return ok({
     id: revision.id,
