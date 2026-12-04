@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { access, need } from "@/lib/auth";
 import { handle, ok } from "@/lib/http";
+import { uploadTarget } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -24,6 +25,8 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
   const b = schema.parse(await req.json());
   const safe = b.filename.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(-80);
   const pathname = `p/${id}/${nanoid(16)}/${safe}`;
+  // Local folder: the client PUTs the bytes to this same app (see /api/local-files).
+  if (uploadTarget() === "local") return ok({ pathname, uploadUrl: `/api/local-files/${pathname}` });
   const clientToken = await generateClientTokenFromReadWriteToken({
     pathname,
     allowedContentTypes: ALLOWED,

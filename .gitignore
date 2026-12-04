@@ -77,3 +77,6 @@ blob-report/
 .vscode/
 *.swp
 Thumbs.db
+
+# local file store (VISTAZO_LOCAL_FILES)
+/.files

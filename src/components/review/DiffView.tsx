@@ -1,162 +1,39 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowsLeftRight, CaretLeft, CaretRight, Columns, Scan, SelectionAll, StackSimple } from "@phosphor-icons/react";
+import { useEffect, useState } from "react";
 import { api, fileUrl } from "@/lib/client";
-import type { Asset, Flow, Revision } from "@/lib/model";
-import { alignedDiff } from "@/lib/pixeldiff";
-
-type Pair = { flow: string; step: string; key: string; before?: Asset; after?: Asset };
-type Box = { x: number; y: number; w: number; h: number }; // fractions 0..1 of the "now" image
-type Result = { pct: number; boxes: Box[]; note?: string } | { error: string };
-
-type Shots = { flows: Flow[] };
-const rk = (p: Pair) => `${p.before?.pathname}|${p.after?.pathname}`;
-
-/** Pairs screenshots by flow/step (stable keys) between two versions. */
-function pairs(prev: Shots, cur: Shots, withGone = true): Pair[] {
-  const img = (s?: { assets: Asset[] }) => s?.assets.find((a) => a.kind === "image");
-  const out: Pair[] = [];
-  const seen = new Set<string>();
-  for (const f of cur.flows)
-    for (const s of f.steps) {
-      const ps = prev.flows.find((x) => x.key === f.key)?.steps.find((x) => x.key === s.key);
-      const k = `${f.key}/${s.key}`;
-      seen.add(k);
-      if (img(s) || img(ps)) out.push({ flow: f.title, step: s.title, key: k, before: img(ps), after: img(s) });
-    }
-  if (withGone)
-  for (const f of prev.flows)
-    for (const s of f.steps) {
-      const k = `${f.key}/${s.key}`;
-      if (!seen.has(k) && img(s)) out.push({ flow: f.title, step: s.title, key: k, before: img(s) });
-    }
-  return out;
-}
-
-function load(src: string) {
-  return new Promise<HTMLImageElement>((ok, ko) => {
-    const i = new Image();
-    i.onload = () => ok(i);
-    i.onerror = ko;
-    i.src = src;
-  });
-}
-
-const W = 320; // working width: fast and enough to find zones
-const CELL = 8;
-
-/**
- * Compares two screenshots at low resolution and returns ZONES that change (rectangles),
- * not a sea of red pixels. Nearby cells are grouped into one zone.
- */
-async function compare(before: Asset, after: Asset): Promise<Result> {
-  const [a, b] = await Promise.all([load(fileUrl(before.pathname)), load(fileUrl(after.pathname))]);
-  // Same width: align rows so content that only moved is not marked (see pixeldiff.ts).
-  if (a.naturalWidth === b.naturalWidth) {
-    const k = a.naturalWidth * Math.max(a.naturalHeight, b.naturalHeight) > 8e6 ? 2 : 1;
-    const w = Math.floor(a.naturalWidth / k);
-    const pixels = (img: HTMLImageElement) => {
-      const h = Math.floor(img.naturalHeight / k);
-      const c = document.createElement("canvas");
-      c.width = w;
-      c.height = h;
-      const x = c.getContext("2d", { willReadFrequently: true })!;
-      x.drawImage(img, 0, 0, w, h);
-      return { d: x.getImageData(0, 0, w, h).data, h };
-    };
-    const A = pixels(a), B = pixels(b);
-    const r = alignedDiff(A.d, A.h, B.d, B.h, w);
-    if (r) {
-      const px = Math.abs(a.naturalHeight - b.naturalHeight);
-      const note = r.moved > 0 ? `Some content moved${px ? ` (the screen is ${px}px ${b.naturalHeight > a.naturalHeight ? "taller" : "shorter"})` : ""}: what only moved is not marked.` : undefined;
-      return { pct: r.pct, boxes: r.boxes, note };
-    }
-  }
-  return compareScaled(a, b);
-}
-
-/** Fallback for screenshots of different widths or too different to align: compare scaled down. */
-function compareScaled(a: HTMLImageElement, b: HTMLImageElement): Result {
-  const s = W / b.naturalWidth;
-  const Hb = Math.max(1, Math.round(b.naturalHeight * s));
-  const H = Math.max(Hb, Math.round(a.naturalHeight * (W / a.naturalWidth)));
-  const draw = (img: HTMLImageElement) => {
-    const c = document.createElement("canvas");
-    c.width = W;
-    c.height = H;
-    const x = c.getContext("2d", { willReadFrequently: true })!;
-    x.fillStyle = "#fff";
-    x.fillRect(0, 0, W, H);
-    x.drawImage(img, 0, 0, W, Math.round(img.naturalHeight * (W / img.naturalWidth)));
-    return x.getImageData(0, 0, W, H).data;
-  };
-  const A = draw(a), B = draw(b);
-  const cols = Math.ceil(W / CELL), rows = Math.ceil(H / CELL);
-  const hits = new Uint16Array(cols * rows);
-  let changed = 0;
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4;
-      if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 60) {
-        changed++;
-        hits[Math.floor(y / CELL) * cols + Math.floor(x / CELL)]++;
-      }
-    }
-  const on = new Uint8Array(cols * rows);
-  for (let i = 0; i < on.length; i++) on[i] = hits[i] > CELL * CELL * 0.04 ? 1 : 0;
-  // Group active cells (neighbours 2 cells apart or less) into zones.
-  const seen = new Uint8Array(cols * rows);
-  const boxes: Box[] = [];
-  for (let i = 0; i < on.length; i++) {
-    if (!on[i] || seen[i]) continue;
-    let x0 = cols, y0 = rows, x1 = 0, y1 = 0, n = 0;
-    const stack = [i];
-    seen[i] = 1;
-    while (stack.length) {
-      const j = stack.pop()!;
-      const cx = j % cols, cy = Math.floor(j / cols);
-      x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx); y1 = Math.max(y1, cy); n++;
-      for (let dy = -2; dy <= 2; dy++)
-        for (let dx = -2; dx <= 2; dx++) {
-          const nx = cx + dx, ny = cy + dy;
-          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-          const k = ny * cols + nx;
-          if (on[k] && !seen[k]) {
-            seen[k] = 1;
-            stack.push(k);
-          }
-        }
-    }
-    if (n < 2) continue;
-    // Coordinates relative to the "now" screenshot (the zones are drawn on it).
-    const top = Math.min(1, (y0 * CELL) / Hb), bottom = Math.min(1, ((y1 + 1) * CELL) / Hb);
-    if (bottom > top) boxes.push({ x: (x0 * CELL) / W, y: top, w: Math.min(1, ((x1 + 1) * CELL) / W) - (x0 * CELL) / W, h: bottom - top });
-  }
-  boxes.sort((p, q) => p.y - q.y || p.x - q.x);
-  const note =
-    Math.abs(a.naturalWidth / a.naturalHeight - b.naturalWidth / b.naturalHeight) > 0.02 ? `The screen changed size (${a.naturalWidth}×${a.naturalHeight} to ${b.naturalWidth}×${b.naturalHeight}).` : undefined;
-  return { pct: (changed / (W * H)) * 100, boxes, note };
-}
-
+import type { Asset, Revision } from "@/lib/model";
+import { isPortrait, rk, statusOf, useComparisons, useStablePairs, type Box, type Pair, type Result, type Shots } from "./compare";
+import { ChangeBadge, Frame, Thumb } from "./Shot";
 
 /** What the current version is compared with. */
-type Base = { kind: "version"; id: string; number: number } | { kind: "baseline" };
+type Base = { kind: "version"; id: string; number: number } | { kind: "baseline" } | { kind: "branch" };
 type BaselineData = { baseline: Shots; reviews: number; closedReviews: number };
 
+/**
+ * Changes: every screen at a glance (a strip with a badge per screen), and the selected
+ * one before and after, big. Phones are shown as phones, side by side.
+ */
 export default function DiffView({
   prev,
   cur,
   versions,
   reviewId,
   canBaseline,
+  mobileApp,
+  initial,
 }: {
   prev: Revision | null;
   cur: Revision;
   versions: { id: string; number: number }[];
   reviewId: string;
   canBaseline: boolean;
+  mobileApp: boolean;
+  initial?: string | null;
 }) {
   const earlier = versions.filter((v) => v.number < cur.number).sort((a, b) => b.number - a.number);
-  const [base, setBase] = useState<Base | null>(prev ? { kind: "version", id: prev.id, number: prev.number } : canBaseline ? { kind: "baseline" } : null);
+  const branch = cur.base?.flows.length ? cur.base : null;
+  const [base, setBase] = useState<Base | null>(branch ? { kind: "branch" } : prev ? { kind: "version", id: prev.id, number: prev.number } : canBaseline ? { kind: "baseline" } : null);
   const [loaded, setLoaded] = useState<Record<string, Revision>>(prev ? { [prev.id]: prev } : {});
   const [baseline, setBaseline] = useState<BaselineData | null>(null);
   const [error, setError] = useState("");
@@ -178,148 +55,198 @@ export default function DiffView({
     };
   }, [baseId, needBaseline, loaded, baseline, reviewId, cur.id]);
 
-  const from: Shots | null = base?.kind === "baseline" ? (baseline?.baseline ?? null) : baseId ? (loaded[baseId] ?? null) : null;
-  const fromLabel = base?.kind === "baseline" ? "before" : base ? `v${base.number}` : "";
-  const ps = useMemo(() => (from ? pairs(from, cur, base?.kind !== "baseline") : []), [from, cur, base?.kind]);
-  const [results, setResults] = useState<Record<string, Result>>({});
-  const [all, setAll] = useState(false);
+  const from: Shots | null = base?.kind === "branch" ? branch : base?.kind === "baseline" ? (baseline?.baseline ?? null) : baseId ? (loaded[baseId] ?? null) : null;
+  const fromLabel = base?.kind === "branch" ? branch!.label : base?.kind === "baseline" ? "Before" : base ? `v${base.number}` : "";
+  const ps = useStablePairs(from, cur, base?.kind !== "baseline");
+  const results = useComparisons(ps);
+  const [picked, setPicked] = useState<string | null>(initial ?? null);
 
-  // Results are keyed by the pair of files, so switching the base back and forth reuses them.
-  const done = useRef(new Set<string>());
+  // Default selection: the first screen that changed (or the first one).
+  const firstChanged = ps.find((p) => ["changed", "new", "gone"].includes(statusOf(p, results)));
+  const sel = ps.find((p) => p.key === picked) ?? firstChanged ?? ps[0];
+  const idx = sel ? ps.indexOf(sel) : -1;
+
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      // Two at a time, so the page does not freeze.
-      const queue = ps.filter((p) => p.before && p.after && !done.current.has(rk(p)));
-      const work = async () => {
-        while (alive && queue.length) {
-          const p = queue.shift()!;
-          const r = await compare(p.before!, p.after!).catch(() => ({ error: "Could not load the screenshots." }));
-          if (alive) {
-            done.current.add(rk(p));
-            setResults((x) => ({ ...x, [rk(p)]: r }));
-          }
-          await new Promise((ok) => setTimeout(ok, 0));
-        }
-      };
-      await Promise.all([work(), work()]);
-    })();
-    return () => {
-      alive = false;
+    const on = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest("input, textarea, select, [contenteditable]")) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const next = ps[idx + (e.key === "ArrowRight" ? 1 : -1)];
+      if (next) {
+        e.preventDefault();
+        setPicked(next.key);
+      }
     };
-  }, [ps]);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [ps, idx]);
 
-  const picker = (earlier.length > 0 || canBaseline) && (
-    <label className="inline-flex items-center gap-2 text-sm">
-      <span className="text-muted">Compare with</span>
-      <select
-        className="input w-auto py-1.5"
-        value={base?.kind === "baseline" ? "baseline" : (baseId ?? "")}
-        onChange={(e) => {
-          const v = e.target.value;
-          if (v === "baseline") setBase({ kind: "baseline" });
-          else {
-            const x = earlier.find((y) => y.id === v);
-            if (x) setBase({ kind: "version", id: x.id, number: x.number });
-          }
-        }}
-      >
-        {earlier.map((v, i) => (
-          <option key={v.id} value={v.id}>
-            v{v.number}
-            {i === 0 ? " (previous)" : v.number === 1 ? " (first)" : ""}
-          </option>
-        ))}
-        {canBaseline && <option value="baseline">Before this review (closed reviews)</option>}
-      </select>
-    </label>
+  const options: [string, string][] = [
+    ...(branch ? [["branch", branch.label] as [string, string]] : []),
+    ...earlier.map((v) => [v.id, `v${v.number}`] as [string, string]),
+    ...(canBaseline ? [["baseline", "Before this review"] as [string, string]] : []),
+  ];
+  const current = base?.kind === "version" ? base.id : (base?.kind ?? "");
+  const choose = (v: string) => {
+    if (v === "baseline" || v === "branch") setBase({ kind: v });
+    else {
+      const x = earlier.find((y) => y.id === v);
+      if (x) setBase({ kind: "version", id: x.id, number: x.number });
+    }
+  };
+
+  const counts = { changed: 0, new: 0, gone: 0, same: 0 };
+  for (const p of ps) {
+    const s = statusOf(p, results);
+    if (s in counts) counts[s as keyof typeof counts]++;
+  }
+
+  if (!base) return <Empty>Nothing to compare yet.</Empty>;
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-3">
+      {options.length > 1 ? (
+        <div className="segmented max-w-full overflow-x-auto" role="radiogroup" aria-label="Compare with">
+          {options.map(([v, l]) => (
+            <button key={v} role="radio" aria-checked={current === v} onClick={() => choose(v)}>
+              {l}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {options.length <= 1 && (
+        <span className="inline-flex items-center gap-2 text-sm text-muted" aria-label={`${fromLabel} compared with v${cur.number}`}>
+          <span className="chip bg-sunken font-mono text-ink">{fromLabel}</span>
+          <ArrowsLeftRight size={14} aria-hidden />
+          <span className="chip bg-accent-soft font-mono text-ink">v{cur.number}</span>
+        </span>
+      )}
+      {ps.length > 0 && (
+        <span className="ml-auto flex flex-wrap items-center gap-4 text-sm" aria-label="Summary">
+          {counts.changed > 0 && <Count status="changed" n={counts.changed} label="changed" />}
+          {counts.new > 0 && <Count status="new" n={counts.new} label="new" />}
+          {counts.gone > 0 && <Count status="gone" n={counts.gone} label="removed" />}
+          {counts.same > 0 && <Count status="same" n={counts.same} label="same" />}
+        </span>
+      )}
+    </div>
   );
 
-  if (!base) return <p className="card p-6 text-muted">This is the first version: there is nothing to compare with.</p>;
-  if (error) return <p className="card p-6 text-bad">{error}</p>;
+  if (error)
+    return (
+      <div className="grid gap-4">
+        {toolbar}
+        <Empty tone="bad">{error}</Empty>
+      </div>
+    );
   if (!from)
     return (
       <div className="grid gap-4">
-        {picker}
-        <p className="card p-6 text-muted">Loading…</p>
+        {toolbar}
+        <div className="h-48 animate-pulse rounded-xl bg-sunken" />
       </div>
     );
   if (!ps.length)
     return (
       <div className="grid gap-4">
-        {picker}
-        <p className="card p-6 text-muted">
-          {base.kind === "baseline"
-            ? baseline?.closedReviews
-              ? "None of these screens appear in a closed review yet, so there is no earlier screenshot to compare with. Use the same flow and step keys across reviews to get this."
-              : "There are no closed reviews in this app yet. Once a review is closed, its screens become the “before” for the next ones."
-            : `There are no screenshots to compare between ${fromLabel} and v${cur.number}.`}
-        </p>
+        {toolbar}
+        <Empty>{base.kind === "baseline" ? (baseline?.closedReviews ? "No closed review has these screens yet." : "No closed reviews yet.") : `No screenshots to compare with ${fromLabel}.`}</Empty>
       </div>
     );
 
-  const same = (p: Pair) => {
-    const r = results[rk(p)];
-    return !!r && !("error" in r) && r.boxes.length === 0;
-  };
-  const pending = ps.filter((p) => p.before && p.after && !results[rk(p)]).length;
-  const nSame = ps.filter(same).length;
-  const nNew = ps.filter((p) => !p.before).length;
-  const nGone = ps.filter((p) => !p.after).length;
-  const nChanged = ps.length - nSame - nNew - nGone - pending;
-  const shown = ps.filter((p) => all || !same(p));
-  const isBaseline = base.kind === "baseline";
-  const sourceNote = isBaseline && baseline ? `Taken from ${baseline.reviews} closed ${baseline.reviews === 1 ? "review" : "reviews"}, the latest screenshot of each screen.` : "";
+  const portraitOf = (p: Pair) => isPortrait(p.after ?? p.before, mobileApp);
+  const result = sel ? results[rk(sel)] : undefined;
 
   return (
-    <div className="grid gap-10">
-      <div className="grid gap-2">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {picker}
-          <p className="text-[15px]" aria-live="polite">
-            {isBaseline ? "Before this review" : `From ${fromLabel}`} to v{cur.number}:{" "}
-            <b>
-              {nChanged} {nChanged === 1 ? "screen changes" : "screens change"}
-            </b>
-            {nSame > 0 && `, ${nSame} unchanged`}
-            {nNew > 0 && `, ${nNew} ${isBaseline ? "with nothing before" : "new"}`}
-            {nGone > 0 && `, ${nGone} removed`}
-            {pending > 0 && <span className="text-muted"> (comparing {pending}…)</span>}
-          </p>
-          {nSame > 0 && (
-            <label className="ml-auto inline-flex cursor-pointer items-center gap-2 text-sm text-muted">
-              <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={all} onChange={(e) => setAll(e.target.checked)} />
-              Also show unchanged ones
-            </label>
-          )}
-        </div>
-        {sourceNote && <p className="text-sm text-muted">{sourceNote}</p>}
+    <div className="grid gap-5">
+      {toolbar}
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[auto_minmax(0,1fr)]">
+        <ol
+          className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2 pt-2 lg:sticky lg:top-[4.5rem] lg:mx-0 lg:max-h-[calc(100dvh-6rem)] lg:w-[200px] lg:flex-wrap lg:content-start lg:self-start lg:overflow-y-auto lg:overflow-x-visible lg:pb-1"
+          aria-label="Screens"
+        >
+          {ps.map((p) => {
+            const s = statusOf(p, results);
+            const r = results[rk(p)];
+            const active = p === sel;
+            return (
+              <li key={p.key} className="shrink-0">
+                <button
+                  onClick={() => setPicked(p.key)}
+                  aria-current={active ? "true" : undefined}
+                  aria-label={`${p.step}: ${s}`}
+                  title={p.step}
+                  className={`relative block rounded-[26px] p-1.5 transition ${active ? "bg-accent-soft ring-2 ring-accent" : "hover:bg-ink/5"} ${s === "same" && !active ? "opacity-50 hover:opacity-100" : ""}`}
+                >
+                  <Thumb asset={p.after ?? p.before} portrait={portraitOf(p)} />
+                  <ChangeBadge status={s} zones={r && !("error" in r) ? r.boxes.length : 0} className="absolute -right-0.5 -top-0.5" />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+
+        {sel && (
+          <section aria-label={`${sel.flow}, ${sel.step}`} className="min-w-0">
+            <div className="mb-3 flex items-center gap-2">
+              <button className="btn btn-sm btn-quiet px-2" onClick={() => idx > 0 && setPicked(ps[idx - 1].key)} disabled={idx <= 0} aria-label="Previous screen">
+                <CaretLeft size={16} />
+              </button>
+              <span className="text-sm tabular-nums text-muted">
+                {idx + 1}/{ps.length}
+              </span>
+              <button className="btn btn-sm btn-quiet px-2" onClick={() => idx < ps.length - 1 && setPicked(ps[idx + 1].key)} disabled={idx >= ps.length - 1} aria-label="Next screen">
+                <CaretRight size={16} />
+              </button>
+              <h3 className="min-w-0 truncate font-medium">{sel.step}</h3>
+            </div>
+            {sel.before && sel.after ? (
+              <ImageDiff key={rk(sel)} before={sel.before} after={sel.after} result={result} from={fromLabel} to={`v${cur.number}`} portrait={portraitOf(sel)} />
+            ) : (
+              <Single
+                asset={(sel.after ?? sel.before)!}
+                label={sel.after ? (base.kind === "version" ? `New in v${cur.number}` : `Not in ${fromLabel}`) : `Gone in v${cur.number}`}
+                portrait={portraitOf(sel)}
+              />
+            )}
+          </section>
+        )}
       </div>
-      {shown.map((p) => (
-        <section key={p.key} aria-label={`${p.flow}, ${p.step}`}>
-          <h3 className="mb-2 font-medium">
-            {p.flow} <span className="text-muted">&gt;</span> {p.step}
-          </h3>
-          {p.before && p.after ? (
-            <ImageDiff before={p.before} after={p.after} result={results[rk(p)]} from={isBaseline ? "Before" : fromLabel} to={`v${cur.number}`} />
-          ) : p.after ? (
-            <Single asset={p.after} label={isBaseline ? "No earlier screenshot" : `New in v${cur.number}`} cls={isBaseline ? "bg-neutral text-muted" : "bg-okbg text-ok"} />
-          ) : (
-            <Single asset={p.before!} label={`Gone in v${cur.number}`} cls="bg-badbg text-bad" />
-          )}
-        </section>
-      ))}
     </div>
   );
 }
 
-function Single({ asset, label, cls }: { asset: Asset; label: string; cls: string }) {
+const DOT = {
+  changed: "bg-accent",
+  new: "bg-ok",
+  gone: "bg-bad",
+  same: "border border-muted",
+};
+
+function Count({ status, n, label }: { status: "changed" | "new" | "gone" | "same"; n: number; label: string }) {
   return (
-    <div className="max-w-md">
-      <span className={`chip ${cls}`}>{label}</span>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={fileUrl(asset.pathname)} alt={label} loading="lazy" className="mt-2 w-full rounded-xl border border-line bg-white" />
-    </div>
+    <span className="inline-flex items-center gap-1.5">
+      <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${DOT[status]}`} />
+      <span className="font-medium tabular-nums">{n}</span>
+      <span className="text-muted">{label}</span>
+    </span>
+  );
+}
+
+function Empty({ children, tone }: { children: React.ReactNode; tone?: "bad" }) {
+  return <p className={`rounded-xl border border-dashed border-line px-6 py-10 text-center ${tone ? "text-bad" : "text-muted"}`}>{children}</p>;
+}
+
+/** Image sized to its shape: phones by height (they fit the screen), windows by width. */
+const imgCls = (portrait: boolean) => (portrait ? "block h-auto max-h-[calc(100dvh-12rem)] w-auto max-w-full" : "block h-auto w-full");
+
+function Single({ asset, label, portrait }: { asset: Asset; label: string; portrait: boolean }) {
+  return (
+    <figure className={`flex flex-col gap-2 ${portrait ? "items-center" : "max-w-5xl"}`}>
+      <figcaption className="chip bg-sunken text-ink">{label}</figcaption>
+      <Frame portrait={portrait}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={fileUrl(asset.pathname)} alt={label} className={imgCls(portrait)} />
+      </Frame>
+    </figure>
   );
 }
 
@@ -329,154 +256,165 @@ function Zones({ boxes, cls = "" }: { boxes: Box[]; cls?: string }) {
       key={i}
       aria-hidden
       className={`absolute rounded-md border-2 border-accent bg-accent/10 ${cls}`}
-      style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, "--at": b.y } as React.CSSProperties}
+      style={
+        {
+          left: `${b.x * 100}%`,
+          top: `${b.y * 100}%`,
+          width: `${b.w * 100}%`,
+          height: `${b.h * 100}%`,
+          "--at": b.y,
+        } as React.CSSProperties
+      }
     >
       <span className="absolute -left-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-on-accent">{i + 1}</span>
     </span>
   ));
 }
 
-type Mode = "zones" | "slider" | "side" | "overlay" | "scan";
+type Mode = "side" | "zones" | "slider" | "overlay" | "scan";
+const MODES: [Mode, string, React.ReactNode][] = [
+  ["side", "Side by side", <Columns key="c" size={16} aria-hidden />],
+  ["zones", "Zones", <SelectionAll key="z" size={16} aria-hidden />],
+  ["slider", "Slider", <ArrowsLeftRight key="s" size={16} aria-hidden />],
+  ["overlay", "Overlay", <StackSimple key="o" size={16} aria-hidden />],
+  ["scan", "Scan", <Scan key="n" size={16} aria-hidden />],
+];
 
-function ImageDiff({ before, after, result, from, to }: { before: Asset; after: Asset; result?: Result; from: string; to: string }) {
-  const [mode, setMode] = useState<Mode>("zones");
+function Tag({ children, now }: { children: React.ReactNode; now?: boolean }) {
+  return <span className={`chip font-mono text-ink ${now ? "bg-accent-soft" : "bg-sunken"}`}>{children}</span>;
+}
+
+function ImageDiff({ before, after, result, from, to, portrait }: { before: Asset; after: Asset; result?: Result; from: string; to: string; portrait: boolean }) {
+  const [mode, setMode] = useState<Mode>(portrait ? "side" : "zones");
   const [cut, setCut] = useState(50);
   const [opacity, setOpacity] = useState(50);
   const [blend, setBlend] = useState(false);
   const [run, setRun] = useState(0); // bumps to replay the scanner
   const boxes = result && !("error" in result) ? result.boxes : [];
-  const status = !result
-    ? { t: "Comparing…", c: "bg-neutral text-muted" }
-    : "error" in result
-      ? { t: result.error, c: "bg-badbg text-bad" }
-      : boxes.length === 0
-        ? { t: "No visible changes", c: "bg-okbg text-ok" }
-        : { t: `${boxes.length} ${boxes.length === 1 ? "zone changes" : "zones change"}`, c: "bg-warnbg text-warn" };
+  const note = result && !("error" in result) ? result.note : result && "error" in result ? result.error : undefined;
+  const img = imgCls(portrait);
+  const stage = portrait ? "flex flex-col items-center gap-3" : "flex max-w-5xl flex-col gap-3";
 
   return (
-    <div className="max-w-4xl">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <span className={`chip ${status.c}`}>{status.t}</span>
-        {result && !("error" in result) && result.note && <span className="text-xs text-muted">{result.note}</span>}
-        <div className="segmented ml-auto max-w-full overflow-x-auto" role="tablist" aria-label="How to compare">
-          {(
-            [
-              ["zones", "Zones"],
-              ["slider", "Slider"],
-              ["side", "Side by side"],
-              ["overlay", "Overlay"],
-              ["scan", "Scanner"],
-            ] as const
-          ).map(([k, l]) => (
+    <div>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="segmented max-w-full overflow-x-auto" role="tablist" aria-label="How to compare">
+          {MODES.map(([k, l, icon]) => (
             <button
               key={k}
               role="tab"
               aria-selected={mode === k}
+              title={l}
               onClick={() => {
                 setMode(k);
                 if (k === "scan") setRun((n) => n + 1);
               }}
             >
-              {l}
+              {icon}
+              <span className="max-sm:sr-only">{l}</span>
             </button>
           ))}
         </div>
-        {mode === "scan" && (
-          <button type="button" className="btn btn-sm" onClick={() => setRun((n) => n + 1)}>
-            Replay
-          </button>
-        )}
+        {note && <span className="text-xs text-muted">{note}</span>}
       </div>
-      {mode === "zones" && (
-        <div className="relative overflow-hidden rounded-xl border border-line bg-white">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to} with the changed zones marked`} loading="lazy" className="block w-full" />
-          <Zones boxes={boxes} />
-        </div>
-      )}
-      {mode === "scan" && (
-        // Keyed by run: changing it restarts the CSS animation (see .scanner-run in globals.css).
-        <div key={run} className="scanner-run relative overflow-hidden rounded-xl border border-line bg-white">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={fileUrl(before.pathname)} alt={`Screenshot of ${from}`} className="block w-full" />
-          <div className="scanner-now absolute inset-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to}`} className="block w-full" />
-            <Zones boxes={boxes} cls="scanner-zone" />
-          </div>
-          <span aria-hidden className="scanner-beam absolute inset-x-0 h-0.5 bg-accent shadow-[0_0_14px_3px_var(--accent)]" />
-        </div>
-      )}
+
       {mode === "side" && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className={portrait ? "flex flex-wrap items-start justify-center gap-6 lg:gap-10" : "grid gap-4 lg:grid-cols-2"}>
           {[before, after].map((x, i) => (
-            <figure key={x.id}>
-              <figcaption className="mb-1 text-sm text-muted">{i ? `Now (${to})` : `Before (${from})`}</figcaption>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fileUrl(x.pathname)} alt={i ? `Screenshot of ${to}` : `Screenshot of ${from}`} loading="lazy" className="w-full rounded-xl border border-line bg-white" />
+            <figure key={x.id} className={`flex flex-col gap-2 ${portrait ? "items-center" : ""}`}>
+              <figcaption>
+                <Tag now={i === 1}>{i ? to : from}</Tag>
+              </figcaption>
+              <Frame portrait={portrait}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={fileUrl(x.pathname)} alt={`Screenshot of ${i ? to : from}`} className={img} />
+                {i === 1 && <Zones boxes={boxes} />}
+              </Frame>
             </figure>
           ))}
         </div>
       )}
-      {mode === "overlay" && (
-        <div>
-          <div className="relative overflow-hidden rounded-xl border border-line bg-white">
+      {mode === "zones" && (
+        <div className={stage}>
+          <Frame portrait={portrait}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(before.pathname)} alt={`Screenshot of ${from}`} className="block w-full" />
+            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to} with the changed zones marked`} className={img} />
+            <Zones boxes={boxes} />
+          </Frame>
+        </div>
+      )}
+      {mode === "scan" && (
+        <div className={stage}>
+          {/* Keyed by run: changing it restarts the CSS animation (see .scanner-run in globals.css). */}
+          <Frame portrait={portrait} key={run} className="scanner-run">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={fileUrl(before.pathname)} alt={`Screenshot of ${from}`} className={img} />
+            <div className="scanner-now absolute inset-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to}`} className="block h-full w-full object-cover object-top" />
+              <Zones boxes={boxes} cls="scanner-zone" />
+            </div>
+            <span aria-hidden className="scanner-beam absolute inset-x-0 h-0.5 bg-accent shadow-[0_0_14px_3px_var(--accent)]" />
+          </Frame>
+        </div>
+      )}
+      {mode === "overlay" && (
+        <div className={stage}>
+          <Frame portrait={portrait}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={fileUrl(before.pathname)} alt={`Screenshot of ${from}`} className={img} />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={fileUrl(after.pathname)}
               alt={`Screenshot of ${to} on top`}
-              className="absolute inset-x-0 top-0 block w-full"
+              className="absolute inset-0 block h-full w-full object-cover object-top"
               style={blend ? { mixBlendMode: "difference" } : { opacity: opacity / 100 }}
             />
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-4">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+          </Frame>
+          <div className="flex w-full max-w-md items-center gap-3 text-sm">
+            <Tag>{from}</Tag>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={opacity}
+              disabled={blend}
+              onChange={(e) => setOpacity(+e.target.value)}
+              className="flex-1 accent-[var(--accent)] disabled:opacity-40"
+              aria-label={`Opacity of ${to} over ${from}`}
+            />
+            <Tag now>{to}</Tag>
+            <label className="ml-2 inline-flex cursor-pointer items-center gap-1.5 text-muted" title="Black = identical">
               <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={blend} onChange={(e) => setBlend(e.target.checked)} />
-              Show only what differs
+              Diff
             </label>
-            {!blend && (
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={opacity}
-                onChange={(e) => setOpacity(+e.target.value)}
-                className="min-w-40 flex-1 accent-[var(--accent)]"
-                aria-label={`Opacity of ${to} over ${from}`}
-              />
-            )}
           </div>
-          <p className="mt-1 text-sm text-muted">
-            {blend ? "Black means identical; anything bright changed." : `${from} underneath, ${to} on top at ${opacity}%.`}
-          </p>
         </div>
       )}
       {mode === "slider" && (
-        <div>
-          <div className="relative overflow-hidden rounded-xl border border-line bg-white">
+        <div className={stage}>
+          <Frame portrait={portrait}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to}`} className="block w-full" />
+            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to}`} className={img} />
             <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - cut}% 0 0)` }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fileUrl(before.pathname)} alt="" className="block w-full bg-white" />
+              <img src={fileUrl(before.pathname)} alt="" className="block h-full w-full bg-white object-cover object-top" />
             </div>
             <div aria-hidden className="absolute inset-y-0 w-0.5 bg-accent" style={{ left: `${cut}%` }} />
+          </Frame>
+          <div className="flex w-full max-w-md items-center gap-3">
+            <Tag>{from}</Tag>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={cut}
+              onChange={(e) => setCut(+e.target.value)}
+              className="flex-1 accent-[var(--accent)]"
+              aria-label={`Slide to compare ${from} (left) with ${to} (right)`}
+            />
+            <Tag now>{to}</Tag>
           </div>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={cut}
-            onChange={(e) => setCut(+e.target.value)}
-            className="mt-3 w-full accent-[var(--accent)]"
-            aria-label={`Slide to compare ${from} (left) with ${to} (right)`}
-          />
-          <p className="flex justify-between text-sm text-muted">
-            <span>Before ({from})</span>
-            <span>Now ({to})</span>
-          </p>
         </div>
       )}
     </div>

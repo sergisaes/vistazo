@@ -24,11 +24,13 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
                    [--branch name | --review id] [--pr URL] [--test-data "…"]
                    [--kit kit.json|labels.html|https://…]
                    [--qr URL [--qr-label "…"]] [--deeplink URL] [--download URL]
-                   [--meta key=value]...
+                   [--base-shots dir [--base-label develop]] [--meta key=value]...
       Publishes a version. It goes to the open review for the current git branch (or
       creates one); --review sends it to a specific review. --capture walks the flows
       first; --shots publishes an existing folder (by hand, simulator, Appium,
-      Maestro…: <flow>__<step>.png; --assets is the same). --kit attaches the test kit
+      Maestro…: <flow>__<step>.png; --assets is the same). --base-shots: the same
+      screens on the base branch, so reviewers see before and after this PR.
+      --kit attaches the test kit
       (QR label page format: its JSON or the whole HTML page). --qr / --deeplink /
       --download: how to open the version on a phone (Expo or Metro QR, EAS Update
       link, TestFlight, APK…). The review's open comments carry over to the new
@@ -56,6 +58,8 @@ const { values: o, positionals } = parseArgs({
     capture: { type: "boolean" },
     assets: { type: "string" },
     shots: { type: "string" },
+    "base-shots": { type: "string" },
+    "base-label": { type: "string" },
     kit: { type: "string" },
     deeplink: { type: "string" },
     download: { type: "string" },
@@ -127,7 +131,9 @@ async function main() {
     if (branch && !meta.branch) meta.branch = branch;
     const commit = gitCommit();
     if (commit && !meta.commit) meta.commit = commit;
-    const r = await publish(api, project, { title: o.title, summary, liveUrl: baseUrl, previews, meta, flows, origin, review, app, log });
+    // Screenshots of the base branch (develop, main…) with the same names: "before this PR".
+    const base = o["base-shots"] ? { label: o["base-label"] || "base", flows: await fromDir(o["base-shots"], cfg) } : undefined;
+    const r = await publish(api, project, { title: o.title, summary, liveUrl: baseUrl, previews, meta, flows, base, origin, review, app, log });
     log(
       r.review.created
         ? `✓ New review #${r.review.number} "${r.review.title}" with its v1`

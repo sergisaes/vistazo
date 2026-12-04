@@ -187,8 +187,8 @@ export default function ReviewPage() {
                 <StateLabel stage={stage} label={label} size="lg" />
                 <span className="inline-flex items-center gap-1.5">
                   <Avatar name={rv.author.name} size={18} />
-                  <b className="font-medium text-ink">{rv.author.name}</b> asks you to review{" "}
-                  <span className="font-medium text-ink tabular">v{latest.number}</span>
+                  <b className="font-medium text-ink">{rv.author.name}</b>
+                  <span className="chip bg-accent-soft font-mono text-ink">v{latest.number}</span>
                 </span>
                 {rv.branch && (
                   <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-sunken px-1.5 py-0.5 font-mono text-xs text-ink">

@@ -1,11 +1,13 @@
 "use client";
-import { ChatCircle, CheckCircle, GitBranch, LockSimple, PencilSimple, Path, UploadSimple, XCircle } from "@phosphor-icons/react";
+import { ChatCircle, CheckCircle, GitBranch, LockSimple, PencilSimple, UploadSimple, XCircle } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Ago, Avatar, CircuitList, CopyButton, PrLink } from "@/components/ui";
 import { latestVerdicts, type Stage } from "@/lib/flow";
 import { kitSize } from "@/lib/kit";
 import type { Comment, Verdict } from "@/lib/model";
 import { Item } from "./CommentList";
+import { isPortrait, rk, statusOf, useComparisons, useStablePairs, type Pair } from "./compare";
+import { ChangeBadge, Thumb } from "./Shot";
 import OpenApp, { waysToOpen } from "./OpenApp";
 import { TestPlan } from "./TestPlan";
 import type { Ctx, ReviewData } from "./types";
@@ -81,47 +83,29 @@ export default function Overview({
             )}
           </header>
           <div className="px-4 py-4">
-            <div className="max-w-[72ch] whitespace-pre-wrap text-[15px] leading-relaxed">{rv.purpose?.trim() || <span className="text-muted">No description.</span>}</div>
+            {r.flows.length > 0 && <Glance ctx={ctx} go={go} />}
+            <Clamp>{rv.purpose?.trim() || <span className="text-muted">No description.</span>}</Clamp>
             {r.summary?.trim() && r.summary.trim() !== rv.purpose?.trim() && (
-              <div className="mt-4 max-w-[72ch] border-l-2 border-accent pl-3 text-[15px] leading-relaxed">
-                <p className="text-[13px] font-semibold text-muted">New in v{r.number}</p>
-                <p className="mt-0.5 whitespace-pre-wrap">{r.summary}</p>
-              </div>
-            )}
-            {r.flows.length > 0 && (
-              <ul className="mt-5 grid gap-1.5 sm:grid-cols-2">
-                {r.flows.map((f) => (
-                  <li key={f.key}>
-                    <button
-                      onClick={() => go("review", { view: "screens", flow: f.key })}
-                      className="flex w-full items-start gap-2.5 rounded-lg border border-line px-3 py-2.5 text-left transition-colors hover:border-field hover:bg-sunken/50"
-                    >
-                      <Path size={18} className="mt-0.5 shrink-0 text-accent-ink" aria-hidden />
-                      <span className="min-w-0">
-                        <span className="block text-sm font-semibold">{f.title}</span>
-                        <span className="block text-[13px] text-muted">
-                          {f.description ? `${f.description} · ` : ""}
-                          {f.steps.length} {f.steps.length === 1 ? "screen" : "screens"}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <p className="mt-4 flex max-w-[72ch] items-baseline gap-2 text-[15px] leading-relaxed">
+                <span className="chip shrink-0 bg-accent-soft font-mono text-ink">v{r.number}</span>
+                <span className="whitespace-pre-wrap">{r.summary}</span>
+              </p>
             )}
           </div>
         </article>
 
-        <section className="box" aria-labelledby="o-test">
-          <header className="box-head">
-            <h2 id="o-test" className="font-semibold">
-              What to test
-            </h2>
-          </header>
-          <div className="px-4 py-3">
-            <TestPlan ctx={ctx} />
-          </div>
-        </section>
+        {((rv.testPlan?.length ?? 0) > 0 || p.checklist.length > 0 || me.can.manage) && (
+          <section className="box" aria-labelledby="o-test">
+            <header className="box-head">
+              <h2 id="o-test" className="font-semibold">
+                What to test
+              </h2>
+            </header>
+            <div className="px-4 py-3">
+              <TestPlan ctx={ctx} />
+            </div>
+          </section>
+        )}
 
         <section aria-labelledby="o-act">
           <h2 id="o-act" className="sr-only">
@@ -161,7 +145,10 @@ export default function Overview({
                     </Dot>
                     <div className="min-w-0 flex-1 pt-1 text-sm">
                       <p>
-                        <b className="font-semibold">{e.v.author.name}</b> <span className="text-muted">{V.text} v{e.n}</span>{" "}
+                        <b className="font-semibold">{e.v.author.name}</b>{" "}
+                        <span className="text-muted">
+                          {V.text} v{e.n}
+                        </span>{" "}
                         <span className="text-muted">
                           <Ago t={e.at} />
                         </span>
@@ -278,6 +265,54 @@ export default function Overview({
           </Side>
         )}
       </aside>
+    </div>
+  );
+}
+
+/** Every screen of this version at a glance; with something to compare with, a badge says what changed. */
+function Glance({ ctx, go }: { ctx: Ctx; go: Go }) {
+  const { revision: r, previous, project } = ctx.data;
+  const mobileApp = project.platform === "mobile";
+  const base = r.base?.flows.length ? r.base : previous;
+  const compared = useStablePairs(base, r, false);
+  const results = useComparisons(compared);
+  const shots: Pair[] = base ? compared : r.flows.flatMap((f) => f.steps.map((s) => ({ flow: f.title, step: s.title, key: `${f.key}/${s.key}`, after: s.assets.find((a) => a.kind === "image") })));
+  if (!shots.some((x) => x.after)) return null;
+  return (
+    <ol className="-mx-1 mb-4 flex gap-1 overflow-x-auto px-1 pb-1 pt-1.5" aria-label="Screens">
+      {shots.map((x) => {
+        const st = base ? statusOf(x, results) : null;
+        const res = results[rk(x)];
+        return (
+          <li key={x.key} className="shrink-0">
+            <button
+              onClick={() => go("review", { view: base ? "changes" : "screens", flow: x.key })}
+              title={x.step}
+              aria-label={st ? `${x.step}: ${st}` : x.step}
+              className={`relative block rounded-[26px] p-1.5 transition hover:bg-ink/5 ${st === "same" ? "opacity-60 hover:opacity-100" : ""}`}
+            >
+              <Thumb asset={x.after ?? x.before} portrait={isPortrait(x.after ?? x.before, mobileApp)} />
+              {st && <ChangeBadge status={st} zones={res && !("error" in res) ? res.boxes.length : 0} className="absolute -right-0.5 -top-0.5" />}
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Long descriptions: three lines, the rest on demand. */
+function Clamp({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const long = typeof children === "string" && children.length > 280;
+  return (
+    <div className="max-w-[72ch] text-[15px] leading-relaxed">
+      <div className={`whitespace-pre-wrap ${long && !open ? "line-clamp-3" : ""}`}>{children}</div>
+      {long && (
+        <button className="mt-1 text-sm font-medium text-accent-ink hover:underline" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? "Less" : "More"}
+        </button>
+      )}
     </div>
   );
 }

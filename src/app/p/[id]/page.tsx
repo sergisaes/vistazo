@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import TopBar, { Crumb } from "@/components/TopBar";
 import { Ago, AppMark, Avatar, CopyButton, ErrorNote, PrLink, StateLabel, plural } from "@/components/ui";
 import { KindIcon } from "@/components/review/Kit";
+import { Thumb } from "@/components/review/Shot";
 import Integrations from "@/components/Integrations";
 import { DEFAULT_KINDS, KIND_COLORS, KIND_ICONS, type KindDef } from "@/lib/kit";
 import { api, fmtDate } from "@/lib/client";
@@ -222,6 +223,14 @@ function Reviews({ d }: { d: Data }) {
                   )}
                 </p>
               </div>
+              {r.thumbs.length > 0 && (
+                <span className="hidden shrink-0 items-center gap-1 md:flex" aria-hidden>
+                  {r.thumbs.slice(0, 3).map((t) => (
+                    <Thumb key={t.pathname} asset={t} portrait={t.portrait ?? d.project.platform === "mobile"} mini />
+                  ))}
+                  {r.screens > 3 && <span className="ml-1 text-xs tabular text-muted">+{r.screens - 3}</span>}
+                </span>
+              )}
               <div className="hidden shrink-0 items-center gap-4 text-[13px] text-muted sm:flex">
                 {r.toTest > 0 && (
                   <span className="inline-flex items-center gap-1 tabular" title="Tests that pass in the latest version">

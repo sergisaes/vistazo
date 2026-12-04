@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { fileUrl } from "@/lib/client";
 import type { Asset } from "@/lib/model";
 import Composer from "./Composer";
+import { Frame } from "./Shot";
 import type { Ctx } from "./types";
 
 /** Screenshot or video with anchored comments (numbered pins). */
@@ -12,12 +13,15 @@ export default function AssetViewer({
   flowKey,
   stepKey,
   stepTitle,
+  portrait = false,
 }: {
   ctx: Ctx;
   asset: Asset;
   flowKey: string;
   stepKey: string;
   stepTitle?: string;
+  /** A phone screenshot: shown in a phone frame, sized to fit the screen's height. */
+  portrait?: boolean;
 }) {
   const [draft, setDraft] = useState<{ x: number; y: number; t?: number } | null>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -49,68 +53,75 @@ export default function AssetViewer({
       </a>
     );
 
-  return (
-    <figure className="w-full">
-      <div className="relative">
-        {asset.kind === "video" ? (
-          <video ref={video} src={fileUrl(asset.pathname)} controls preload="metadata" className="w-full rounded-xl border border-line bg-black" aria-label={`Video: ${stepTitle ?? asset.name}`} />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={fileUrl(asset.pathname)}
-            alt={asset.caption || `Screenshot of "${stepTitle ?? asset.name}" on v${ctx.data.revision.number}`}
-            width={asset.width}
-            height={asset.height}
-            className="h-auto w-full rounded-xl border border-line bg-white"
+  const phone = portrait && asset.kind === "image";
+  const body = (
+    <div className="relative">
+      {asset.kind === "video" ? (
+        <video ref={video} src={fileUrl(asset.pathname)} controls preload="metadata" className="w-full rounded-xl border border-line bg-black" aria-label={`Video: ${stepTitle ?? asset.name}`} />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={fileUrl(asset.pathname)}
+          alt={asset.caption || `Screenshot of "${stepTitle ?? asset.name}" on v${ctx.data.revision.number}`}
+          width={asset.width}
+          height={asset.height}
+          className={phone ? "block h-auto max-h-[calc(100dvh-13rem)] w-auto max-w-full rounded-[17px]" : "h-auto w-full rounded-xl border border-line bg-white"}
+        />
+      )}
+      {/* Comment layer. On video it leaves the controls bar free. */}
+      <div
+        data-testid={`asset-${asset.id}`}
+        className={`absolute inset-0 ${phone ? "rounded-[17px]" : "rounded-xl"} ${asset.kind === "video" ? "bottom-12" : ""} ${canComment ? "cursor-crosshair" : ""}`}
+        onClick={place}
+        onKeyDown={placeKey}
+        tabIndex={canComment ? 0 : -1}
+        role={canComment ? "button" : undefined}
+        aria-label={canComment ? "Comment on this screenshot. With a mouse, click the spot; with the keyboard, press Enter." : undefined}
+      >
+        {pins.map((c) => {
+          const a = c.anchor as Extract<typeof c.anchor, { type: "asset" }>;
+          return (
+            <button
+              key={c.id}
+              title={c.body}
+              aria-label={`Comment ${ctx.numberOf(c)}: ${c.body.slice(0, 80)}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                ctx.setFocus(c.id);
+                if (video.current && a.t != null) video.current.currentTime = a.t;
+              }}
+              className={`pin ${c.status === "resolved" ? "pin-resolved" : ""} ${ctx.focus === c.id ? "ring-4 ring-accent/30" : ""}`}
+              style={{ left: `${a.x * 100}%`, top: `${a.y * 100}%` }}
+            >
+              {ctx.numberOf(c)}
+            </button>
+          );
+        })}
+        {draft && (
+          <Composer
+            x={draft.x}
+            y={draft.y}
+            hint={draft.t != null ? `At second ${draft.t.toFixed(1)}` : undefined}
+            onCancel={() => setDraft(null)}
+            onSave={async (body) => {
+              await ctx.addComment({ type: "asset", flowKey, stepKey, assetId: asset.id, ...draft }, body);
+              setDraft(null);
+            }}
           />
         )}
-        {/* Comment layer. On video it leaves the controls bar free. */}
-        <div
-          data-testid={`asset-${asset.id}`}
-          className={`absolute inset-0 rounded-xl ${asset.kind === "video" ? "bottom-12" : ""} ${canComment ? "cursor-crosshair" : ""}`}
-          onClick={place}
-          onKeyDown={placeKey}
-          tabIndex={canComment ? 0 : -1}
-          role={canComment ? "button" : undefined}
-          aria-label={canComment ? "Comment on this screenshot. With a mouse, click the spot; with the keyboard, press Enter." : undefined}
-        >
-          {pins.map((c) => {
-            const a = c.anchor as Extract<typeof c.anchor, { type: "asset" }>;
-            return (
-              <button
-                key={c.id}
-                title={c.body}
-                aria-label={`Comment ${ctx.numberOf(c)}: ${c.body.slice(0, 80)}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  ctx.setFocus(c.id);
-                  if (video.current && a.t != null) video.current.currentTime = a.t;
-                }}
-                className={`pin ${c.status === "resolved" ? "pin-resolved" : ""} ${ctx.focus === c.id ? "ring-4 ring-accent/30" : ""}`}
-                style={{ left: `${a.x * 100}%`, top: `${a.y * 100}%` }}
-              >
-                {ctx.numberOf(c)}
-              </button>
-            );
-          })}
-          {draft && (
-            <Composer
-              x={draft.x}
-              y={draft.y}
-              hint={draft.t != null ? `At second ${draft.t.toFixed(1)}` : undefined}
-              onCancel={() => setDraft(null)}
-              onSave={async (body) => {
-                await ctx.addComment({ type: "asset", flowKey, stepKey, assetId: asset.id, ...draft }, body);
-                setDraft(null);
-              }}
-            />
-          )}
-        </div>
       </div>
-      <figcaption className="mt-1.5 flex justify-between gap-3 text-xs text-muted">
-        <span className="truncate">{asset.caption || asset.name}</span>
-        <span className="shrink-0">{asset.origin === "playwright" ? "Automatic screenshot" : asset.origin === "manual" ? "Uploaded by hand" : "External screenshot"}</span>
-      </figcaption>
+    </div>
+  );
+  return (
+    <figure className={phone ? "flex flex-col items-center" : "w-full"}>
+      {phone ? (
+        <Frame portrait clip={false}>
+          {body}
+        </Frame>
+      ) : (
+        body
+      )}
+      {asset.caption && <figcaption className="mt-2 max-w-prose text-center text-xs text-muted">{asset.caption}</figcaption>}
     </figure>
   );
 }

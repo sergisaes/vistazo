@@ -45,6 +45,28 @@ export const checklistIn = z
 
 export const withIds = (items: z.infer<typeof checklistIn>) => items.map((c) => ({ ...c, id: c.id || nanoid(8) }));
 
+const flowsIn = z
+  .array(
+    z.object({
+      key,
+      title: z.string().min(1).max(160),
+      description: z.string().max(4000).optional(),
+      steps: z
+        .array(
+          z.object({
+            key,
+            title: z.string().min(1).max(160),
+            notes: z.string().max(4000).optional(),
+            url: z.string().max(2000).optional(),
+            assets: z.array(assetIn).max(30).default([]),
+          }),
+        )
+        .max(60),
+    }),
+  )
+  .max(40)
+  .default([]);
+
 export const publishSchema = z.object({
   title: z.string().min(1).max(160),
   summary: z.string().max(20000).default(""),
@@ -87,29 +109,13 @@ export const publishSchema = z.object({
       kinds: kindsSchema.optional(),
     })
     .optional(),
-  flows: z
-    .array(
-      z.object({
-        key,
-        title: z.string().min(1).max(160),
-        description: z.string().max(4000).optional(),
-        steps: z
-          .array(
-            z.object({
-              key,
-              title: z.string().min(1).max(160),
-              notes: z.string().max(4000).optional(),
-              url: z.string().max(2000).optional(),
-              assets: z.array(assetIn).max(30).default([]),
-            }),
-          )
-          .max(60),
-      }),
-    )
-    .max(40)
-    .default([]),
+  base: z.object({ label: z.string().trim().min(1).max(60), flows: flowsIn }).optional(),
+  flows: flowsIn,
 });
 export type PublishInput = z.infer<typeof publishSchema>;
+
+const withAssetIds = (flows: PublishInput["flows"]) =>
+  flows.map((f) => ({ ...f, steps: f.steps.map((s) => ({ ...s, assets: s.assets.map((x) => ({ ...x, id: nanoid(10) })) })) }));
 
 /** User accountable for what an actor publishes (the agent publishes on behalf of whoever created its key). */
 async function responsible(a: Access): Promise<{ id: string; name: string }> {
@@ -189,7 +195,7 @@ export async function ensureMigrated(projectId: string) {
 export async function publishRevision(a: Access, input: PublishInput) {
   const projectId = a.project.id;
   await ensureMigrated(projectId);
-  for (const f of input.flows)
+  for (const f of [...input.flows, ...(input.base?.flows ?? [])])
     for (const s of f.steps)
       for (const as of s.assets)
         if (!as.pathname.startsWith(`p/${projectId}/`)) throw bad(`Attachment outside this app: ${as.name}`);
@@ -229,7 +235,8 @@ export async function publishRevision(a: Access, input: PublishInput) {
       previews: input.previews,
       meta: input.meta,
       source: input.source,
-      flows: input.flows.map((f) => ({ ...f, steps: f.steps.map((s) => ({ ...s, assets: s.assets.map((x) => ({ ...x, id: nanoid(10) })) })) })),
+      flows: withAssetIds(input.flows),
+      ...(input.base?.flows.length ? { base: { label: input.base.label, flows: withAssetIds(input.base.flows) } } : {}),
       publishedBy: { id: a.author.id ?? "", name: a.author.name, via: a.actor.kind === "apikey" ? "apikey" : "user" },
       createdAt: now,
       previousRevisionId: rv?.latestRevisionId,
@@ -332,6 +339,8 @@ export interface ReviewSummary {
   submittedBy: string[]; // ids of people who already finished their review of the latest version
   verdicts: { kind: Verdict["kind"]; name: string; authorKind: string }[];
   screens: number;
+  /** First screenshots of the latest version, for a glance in lists. */
+  thumbs: { pathname: string; portrait?: boolean }[];
   tested: number;
   toTest: number;
   kit: number;
@@ -379,6 +388,11 @@ export async function summarizeReviews(projectId: string, projectChecklist?: num
         submittedBy: latestVerdicts(rev?.verdicts).map((v) => v.author.id ?? ""),
         verdicts: latestVerdicts(rev?.verdicts).map((v) => ({ kind: v.kind, name: v.author.name, authorKind: v.author.kind })),
         screens: rev ? rev.flows.reduce((n, f) => n + f.steps.length, 0) : 0,
+        thumbs: (rev?.flows ?? [])
+          .flatMap((f) => f.steps.map((st) => st.assets.find((a) => a.kind === "image")))
+          .filter((a) => !!a)
+          .slice(0, 4)
+          .map((a) => ({ pathname: a.pathname, portrait: a.width && a.height ? a.height / a.width > 1.3 : undefined })),
         tested: rev ? Object.values(rev.checks ?? {}).filter((c) => c.status === "ok").length : 0,
         toTest: (r.testPlan?.length ?? 0) + (projectChecklist ?? 0),
         kit: kitSize(r.testKit),

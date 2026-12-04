@@ -28,11 +28,12 @@ export function kindOf(type: string): "image" | "video" | "artifact" {
 /** Uploads a file straight to private storage with a single-use token. */
 export async function uploadFile(projectId: string, file: File) {
   const contentType = file.type || "application/octet-stream";
-  const { pathname, clientToken } = await api<{ pathname: string; clientToken: string }>(
+  const { pathname, clientToken, uploadUrl } = await api<{ pathname: string; clientToken?: string; uploadUrl?: string }>(
     `/api/projects/${projectId}/uploads`,
     { method: "POST", json: { filename: file.name, contentType, size: file.size } },
   );
-  await put(pathname, file, { access: "private", token: clientToken, contentType, multipart: file.size > 8e6 });
+  if (uploadUrl) await api(uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": contentType } });
+  else await put(pathname, file, { access: "private", token: clientToken!, contentType, multipart: file.size > 8e6 });
   let width: number | undefined, height: number | undefined;
   if (contentType.startsWith("image/")) {
     try {

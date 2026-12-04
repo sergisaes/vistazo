@@ -19,38 +19,66 @@ export function env() {
 export function client({ url, key }) {
   if (!url) throw new Error("Missing VISTAZO_URL");
   if (!key) throw new Error("Missing VISTAZO_API_KEY (the app's agent key; never store it in the repo)");
-  const call = async (method, p, body) => {
+  const call = async (method, p, body, type) => {
+    const raw = type !== undefined;
     const res = await fetch(url + p, {
       method,
-      headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": raw ? type : "application/json" } : {}) },
+      body: body ? (raw ? body : JSON.stringify(body)) : undefined,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`${method} ${p} → ${res.status}: ${data.error || ""}${data.issues ? " " + JSON.stringify(data.issues) : ""}`);
     return data;
   };
-  return { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b) };
+  return { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b), put: (p, bytes, type) => call("PUT", p, bytes, type) };
 }
 
 const TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", webm: "video/webm", mp4: "video/mp4", mov: "video/quicktime", pdf: "application/pdf", zip: "application/zip", html: "text/html", json: "application/json", txt: "text/plain" };
 export const typeOf = (f) => TYPES[path.extname(f).slice(1).toLowerCase()] || "application/octet-stream";
 const kindOf = (t) => (t.startsWith("image/") ? "image" : t.startsWith("video/") ? "video" : "artifact");
 
-function pngSize(buf) {
+/** Pixel size of a PNG, JPEG or WebP (to tell phone screenshots from desktop ones). */
+export function imageSize(buf) {
   if (buf.length > 24 && buf.readUInt32BE(0) === 0x89504e47) return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  if (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+    // JPEG: walk the segments up to a start-of-frame (SOF0..SOF15, not DHT/JPG/DAC).
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) return {};
+      const m = buf[i + 1];
+      if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) {
+        i += 2;
+        continue;
+      }
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { width: buf.readUInt16BE(i + 7), height: buf.readUInt16BE(i + 5) };
+      i += 2 + buf.readUInt16BE(i + 2);
+    }
+    return {};
+  }
+  if (buf.length > 30 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
+    const t = buf.toString("ascii", 12, 16);
+    if (t === "VP8X") return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+    if (t === "VP8 ") return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+    if (t === "VP8L") {
+      const b = buf.readUInt32LE(21);
+      return { width: 1 + (b & 0x3fff), height: 1 + ((b >> 14) & 0x3fff) };
+    }
+  }
   return {};
 }
 
 export async function upload(api, project, file, origin = "playwright", caption) {
   const buf = await readFile(file);
   const contentType = typeOf(file);
-  const { pathname, clientToken } = await api.post(`/api/projects/${project}/uploads`, {
+  const { pathname, clientToken, uploadUrl } = await api.post(`/api/projects/${project}/uploads`, {
     filename: path.basename(file),
     contentType,
     size: buf.length,
   });
-  await put(pathname, buf, { access: "private", token: clientToken, contentType, multipart: buf.length > 8e6 });
-  return { pathname, kind: kindOf(contentType), name: path.basename(file), contentType, size: buf.length, origin, caption, ...pngSize(buf) };
+  // Server with files on disk (self-hosted or local demo): the bytes go to that same server.
+  if (uploadUrl) await api.put(uploadUrl, buf, contentType);
+  else await put(pathname, buf, { access: "private", token: clientToken, contentType, multipart: buf.length > 8e6 });
+  return { pathname, kind: kindOf(contentType), name: path.basename(file), contentType, size: buf.length, origin, caption, ...imageSize(buf) };
 }
 
 // ---------- Configuration ----------
@@ -283,21 +311,26 @@ export async function reviewForBranch(api, project, branch) {
  * `review`: { id } for a specific review, or { branch, title, purpose, testData, testKit, prUrl }:
  * the version goes to the open review for that branch, or creates a new one.
  */
-export async function publish(api, project, { title, summary, liveUrl, previews, meta, flows, origin, review = {}, app, log = console.error }) {
-  const out = [];
-  for (const f of flows) {
-    const steps = [];
-    for (const s of f.steps) {
-      const assets = [];
-      for (const file of s.files || []) {
-        assets.push(await upload(api, project, file, origin));
-        log(`  ⬆ ${path.basename(file)}`);
+export async function publish(api, project, { title, summary, liveUrl, previews, meta, flows, base, origin, review = {}, app, log = console.error }) {
+  const up = async (list) => {
+    const out = [];
+    for (const f of list) {
+      const steps = [];
+      for (const s of f.steps) {
+        const assets = [...(s.assets || [])];
+        for (const file of s.files || []) {
+          assets.push(await upload(api, project, file, origin));
+          log(`  ⬆ ${path.basename(file)}`);
+        }
+        steps.push({ key: s.key, title: s.title, notes: s.notes, url: s.url, assets });
       }
-      steps.push({ key: s.key, title: s.title, notes: s.notes, url: s.url, assets });
+      out.push({ key: f.key, title: f.title, description: f.description, steps });
     }
-    out.push({ key: f.key, title: f.title, description: f.description, steps });
-  }
-  return api.post(`/api/projects/${project}/revisions`, { title, summary, liveUrl, previews, meta, flows: out, source: "agent", review, ...(app ? { app } : {}) });
+    return out;
+  };
+  // base: screenshots of the base branch ("before this PR"), same flow/step keys as `flows`.
+  const baseOut = base?.flows?.length ? { label: base.label || "base", flows: await up(base.flows) } : undefined;
+  return api.post(`/api/projects/${project}/revisions`, { title, summary, liveUrl, previews, meta, flows: await up(flows), ...(baseOut ? { base: baseOut } : {}), source: "agent", review, ...(app ? { app } : {}) });
 }
 
 /**

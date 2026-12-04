@@ -3,13 +3,17 @@ import { useState } from "react";
 import { fileUrl } from "@/lib/client";
 import type { Comment, Step } from "@/lib/model";
 import AssetViewer from "./AssetViewer";
+import { isPortrait } from "./compare";
+import { Thumb } from "./Shot";
 import type { Ctx } from "./types";
 
 export default function FlowsView({ ctx, initialFlow }: { ctx: Ctx; initialFlow?: string | null }) {
   const { revision } = ctx.data;
+  const mobileApp = ctx.data.project.platform === "mobile";
   const [sel, setSel] = useState(() => {
-    const f = revision.flows.find((x) => x.key === initialFlow) ?? revision.flows[0];
-    return f ? `${f.key}/${f.steps[0]?.key ?? ""}` : "";
+    const [ik, is] = (initialFlow ?? "").split("/");
+    const f = revision.flows.find((x) => x.key === ik) ?? revision.flows[0];
+    return f ? `${f.key}/${f.steps.find((x) => x.key === is)?.key ?? f.steps[0]?.key ?? ""}` : "";
   });
   if (!revision.flows.length)
     return <p className="rounded-xl border border-dashed border-line p-8 text-center text-muted">This version has no screenshots. Open it in &quot;Live&quot; or &quot;On mobile&quot;.</p>;
@@ -17,33 +21,31 @@ export default function FlowsView({ ctx, initialFlow }: { ctx: Ctx; initialFlow?
   const [fk, sk] = sel.split("/");
   const flow = revision.flows.find((f) => f.key === fk) ?? revision.flows[0];
   const step = flow.steps.find((s) => s.key === sk) ?? flow.steps[0];
-  const countFor = (fKey: string, sKey: string) =>
-    ctx.data.comments.filter(
-      (c) => c.status === "open" && "stepKey" in c.anchor && c.anchor.flowKey === fKey && c.anchor.stepKey === sKey,
-    ).length;
+  const countFor = (fKey: string, sKey: string) => ctx.data.comments.filter((c) => c.status === "open" && "stepKey" in c.anchor && c.anchor.flowKey === fKey && c.anchor.stepKey === sKey).length;
 
+  const img = (st: Step) => st.assets.find((a) => a.kind === "image");
   return (
-    <div className="grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
-      <nav className="grid content-start gap-5 text-sm lg:sticky lg:top-[4.5rem]" aria-label="Screens">
+    <div className="grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)]">
+      <nav className="grid content-start gap-4 lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100dvh-6rem)] lg:w-[200px] lg:overflow-y-auto" aria-label="Screens">
         {revision.flows.map((f) => (
           <div key={f.key}>
-            <p className="font-semibold">{f.title}</p>
-            {f.description && <p className="mt-0.5 text-xs text-muted">{f.description}</p>}
-            <ol className="mt-2 grid gap-0.5">
+            {revision.flows.length > 1 && <p className="mb-1.5 truncate text-sm font-semibold">{f.title}</p>}
+            <ol className="-mx-1 flex gap-1 overflow-x-auto px-1 pt-1.5 lg:flex-wrap lg:overflow-visible">
               {f.steps.map((s, i) => {
                 const n = countFor(f.key, s.key);
                 const active = f.key === flow.key && s.key === step?.key;
                 return (
-                  <li key={s.key}>
+                  <li key={s.key} className="shrink-0">
                     <button
                       onClick={() => setSel(`${f.key}/${s.key}`)}
                       aria-current={active ? "step" : undefined}
-                      className={`flex min-h-9 w-full items-center gap-2 rounded-lg border-l-2 px-2 text-left transition-colors ${active ? "border-accent bg-accent-soft font-medium text-ink" : "border-transparent hover:bg-ink/5"}`}
+                      aria-label={`${i + 1}. ${s.title}${n ? `, ${n} open comments` : ""}`}
+                      title={s.title}
+                      className={`relative block rounded-[26px] p-1.5 transition ${active ? "bg-accent-soft ring-2 ring-accent" : "hover:bg-ink/5"}`}
                     >
-                      <span className="w-4 text-xs text-muted tabular">{i + 1}</span>
-                      <span className="flex-1 truncate">{s.title}</span>
+                      <Thumb asset={img(s)} portrait={isPortrait(img(s), mobileApp)} />
                       {n > 0 && (
-                        <span className="chip bg-accent text-on-accent" aria-label={`${n} open comments`}>
+                        <span className="absolute -right-0.5 -top-0.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold text-on-accent shadow-sm">
                           {n}
                         </span>
                       )}
@@ -55,20 +57,18 @@ export default function FlowsView({ ctx, initialFlow }: { ctx: Ctx; initialFlow?
           </div>
         ))}
       </nav>
-      {step && <StepView ctx={ctx} flowKey={flow.key} step={step} />}
+      {step && <StepView ctx={ctx} flowKey={flow.key} step={step} mobileApp={mobileApp} />}
     </div>
   );
 }
 
-function StepView({ ctx, flowKey, step }: { ctx: Ctx; flowKey: string; step: Step }) {
+function StepView({ ctx, flowKey, step, mobileApp }: { ctx: Ctx; flowKey: string; step: Step; mobileApp: boolean }) {
   const [writing, setWriting] = useState(false);
   const [body, setBody] = useState("");
   const here = (c: Comment) => "stepKey" in c.anchor && c.anchor.flowKey === flowKey && c.anchor.stepKey === step.key;
   const ids = new Set(step.assets.map((a) => a.id));
   // Comments on this screen made on screenshots of earlier versions (carried over).
-  const carried = ctx.data.comments.filter(
-    (c) => here(c) && c.anchor.type === "asset" && !ids.has(c.anchor.assetId),
-  );
+  const carried = ctx.data.comments.filter((c) => here(c) && c.anchor.type === "asset" && !ids.has(c.anchor.assetId));
   const stepComments = ctx.data.comments.filter((c) => here(c) && c.anchor.type === "step");
 
   return (
@@ -78,9 +78,15 @@ function StepView({ ctx, flowKey, step }: { ctx: Ctx; flowKey: string; step: Ste
         {step.url && <code className="truncate font-mono text-xs text-muted">{step.url}</code>}
       </header>
       {step.notes && <p className="mb-3 text-sm text-muted">{step.notes}</p>}
-      <div className={`grid max-w-5xl gap-4 ${step.assets.length > 1 ? "xl:grid-cols-2" : ""}`}>
+      <div
+        className={
+          step.assets.some((a) => isPortrait(a, mobileApp) && a.kind === "image")
+            ? "flex flex-wrap items-start justify-center gap-8"
+            : `grid max-w-5xl gap-4 ${step.assets.length > 1 ? "xl:grid-cols-2" : ""}`
+        }
+      >
         {step.assets.map((a) => (
-          <AssetViewer key={a.id} ctx={ctx} asset={a} flowKey={flowKey} stepKey={step.key} stepTitle={step.title} />
+          <AssetViewer key={a.id} ctx={ctx} asset={a} flowKey={flowKey} stepKey={step.key} stepTitle={step.title} portrait={isPortrait(a, mobileApp)} />
         ))}
       </div>
       {!step.assets.length && <p className="rounded-xl border border-dashed border-line p-6 text-sm text-muted">This screen has no screenshot. Try it in &quot;Live&quot; or &quot;On mobile&quot;.</p>}
@@ -94,7 +100,13 @@ function StepView({ ctx, flowKey, step }: { ctx: Ctx; flowKey: string; step: Ste
               return (
                 <li key={c.id} className="flex gap-3">
                   {a.pathname && (
-                    <a href={fileUrl(a.pathname)} target="_blank" rel="noopener noreferrer" className="relative block h-16 w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-card" aria-label={`Original screenshot for comment ${ctx.numberOf(c)}`}>
+                    <a
+                      href={fileUrl(a.pathname)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="relative block h-16 w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-card"
+                      aria-label={`Original screenshot for comment ${ctx.numberOf(c)}`}
+                    >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={fileUrl(a.pathname)} alt="" className="h-full w-full object-cover object-top" />
                       <span className="pin !h-4 !w-4 !border" style={{ left: `${a.x * 100}%`, top: `${a.y * 100}%` }} />

@@ -210,6 +210,8 @@ export interface Revision {
   verdicts?: Verdict[];
   checks: Record<string, CheckResult>; // checklistItemId → result
   meta?: Record<string, string>; // free-form: branch, commit, PR, runtimeVersion…
+  /** Screenshots of the base branch (develop, main…) taken the same way: "before this PR". */
+  base?: { label: string; flows: Flow[] };
 }
 
 export type Anchor =

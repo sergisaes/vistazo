@@ -143,6 +143,7 @@ node cli/bin/vistazo.mjs publish --config vistazo.config.json --capture --title 
 node cli/bin/vistazo.mjs publish --shots ./screenshots --qr "exp+app://…" --kit kit.json --title "…"   # mobile app
 node cli/bin/vistazo.mjs publish … --deeplink "myapp://…" --download https://…/app.apk   # more ways to open it
 node cli/bin/vistazo.mjs publish … --branch feature/x --pr https://github.com/o/r/pull/7 --test-data "test user / password"
+node cli/bin/vistazo.mjs publish --shots ./pr --base-shots ./develop --base-label develop   # before (base branch) / after
 node cli/bin/vistazo.mjs feedback                   # prompt for your branch's review (or --json)
 node cli/bin/vistazo.mjs reviews                    # the app's reviews and their state
 node cli/bin/vistazo.mjs mcp                        # MCP server over stdio
@@ -204,9 +205,13 @@ npm test                                             # prompt isolation and kit 
 # Local without touching the real database: Firestore emulator + a copy of the demo (only reads from production)
 java -jar ~/.cache/firebase/emulators/cloud-firestore-emulator-*.jar --host=127.0.0.1 --port=8085 &
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 SOURCE=https://vistazo-pi.vercel.app DEMO_PASSWORD=… node scripts/seed-local.mjs
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 npx next dev -p 3100
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 VISTAZO_LOCAL_FILES=./.files npx next dev -p 3100
 VISTAZO_URL=http://localhost:3100 PROJECT=<id> DEMO_PASSWORD=… node scripts/e2e.mjs   # full loop (creates data)
 ```
+
+Files: Vercel Blob (private) by default. With `VISTAZO_LOCAL_FILES=<folder>` they are stored on disk instead (for
+self-hosting on your own server, and for local demos with real data that must never leave the machine). With the
+emulator, uploads only ever go to disk: a local run refuses to write to a cloud store.
 
 ## Structure
 
