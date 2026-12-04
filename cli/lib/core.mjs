@@ -2,6 +2,7 @@
 // The runner runs in YOUR environment (not on the hosted backend): Playwright needs a
 // real browser and Vercel serverless functions are not the place for that.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { readFile, readdir, stat, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -219,8 +220,34 @@ export async function fromDir(dir, cfg) {
   return [...flows.values()];
 }
 
-/** Current git branch (or undefined outside a repo). Read only. */
+/** Pull request event of GitHub Actions, if we run there (read from the event file). */
+function ghEvent() {
+  try {
+    const p = process.env.GITHUB_EVENT_PATH;
+    return p ? JSON.parse(readFileSync(p, "utf8")).pull_request ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Commit this version shows. In a GitHub Actions pull_request run, the PR head (not the
+ * temporary merge commit); otherwise HEAD. VISTAZO_COMMIT overrides. Read only.
+ */
+export function gitCommit(cwd = process.cwd()) {
+  if (process.env.VISTAZO_COMMIT) return process.env.VISTAZO_COMMIT;
+  const head = ghEvent()?.head?.sha;
+  if (head) return head;
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Current git branch (or undefined outside a repo). In CI, the PR's branch. Read only. */
 export function gitBranch(cwd = process.cwd()) {
+  if (process.env.GITHUB_HEAD_REF) return process.env.GITHUB_HEAD_REF;
   try {
     const b = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     return b && b !== "HEAD" ? b : undefined;
@@ -234,6 +261,8 @@ export function gitBranch(cwd = process.cwd()) {
  * Read ONLY (gh pr view): never creates or touches PRs. Without gh or a PR, returns undefined.
  */
 export function prForBranch(cwd = process.cwd()) {
+  const ev = ghEvent();
+  if (ev?.html_url) return ev.html_url;
   try {
     const u = execFileSync("gh", ["pr", "view", "--json", "url", "-q", ".url"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 8000 }).trim();
     return /^https:\/\//.test(u) ? u : undefined;

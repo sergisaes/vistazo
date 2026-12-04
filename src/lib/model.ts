@@ -54,7 +54,8 @@ export interface Review {
   testData: string; // free-text test notes (never real data)
   testKit?: TestKit; // structured test kit: users, codes to scan, products…
   branch?: string;
-  prUrl?: string; // just a link: no state is synced
+  prUrl?: string; // link to the PR; with the GitHub integration, Vistazo keeps a comment and a check on it
+  github?: GithubSync;
   status: "open" | "closed";
   closedAt?: number;
   closedBy?: Author;
@@ -63,6 +64,50 @@ export interface Review {
   latestRevisionId: string;
   createdAt: number;
   updatedAt: number;
+}
+
+/** What Vistazo last wrote to the review's pull request (GitHub integration). */
+export interface GithubSync {
+  repo: string;
+  prNumber?: number;
+  commentId?: number;
+  sha?: string; // commit the status check was set on
+  state?: "pending" | "success" | "failure";
+  syncedAt: number;
+  error?: string;
+}
+
+/** Events an app can send out (webhooks). */
+export type HookEvent = "published" | "verdict" | "comment" | "closed";
+
+/**
+ * Integrations of an app. Kept in their own collection (`integrations`, id = app id) so
+ * that nothing that reads the app can leak a secret by mistake. Secrets are sealed
+ * (AES-256-GCM, see secretbox.ts) and never leave the server.
+ */
+export interface Integrations {
+  projectId: string;
+  github?: {
+    repo: string; // owner/name
+    token: string; // sealed
+    tokenHint: string;
+    prComment: boolean; // keep one comment on the PR, edited in place
+    statusCheck: boolean; // "vistazo/review" commit status: a merge gate if the repo requires it
+    connectedAt: number;
+    connectedBy: { id: string; name: string };
+  };
+  webhooks?: Webhook[];
+}
+
+export interface Webhook {
+  id: string;
+  url: string; // sealed: a Slack/Discord webhook URL is a secret
+  host: string;
+  format: "slack" | "discord" | "json";
+  secret?: string; // sealed; JSON webhooks sign the body with it (X-Vistazo-Signature)
+  events: HookEvent[];
+  createdAt: number;
+  last?: { at: number; ok: boolean; status?: number; error?: string };
 }
 
 export interface ShareLink {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { need } from "@/lib/auth";
 import { col, db } from "@/lib/db";
 import { forbidden, handle, ok } from "@/lib/http";
+import { notify } from "@/lib/integrations";
 import type { Revision, Verdict } from "@/lib/model";
 import { latestVerdicts } from "@/lib/flow";
 import { revAccess } from "@/lib/revaccess";
@@ -36,18 +37,20 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     const verdicts = [...(r.verdicts ?? []), v];
     tx.update(ref, { verdicts, approvals: approvalsOf(verdicts) });
   });
+  notify(req, { type: "verdict", reviewId: review.id, actor: a.author, verdict: b.kind, ...(v.note ? { excerpt: v.note } : {}) });
   return ok({ ok: true });
 });
 
 // Withdraw my verdict on this version.
 export const DELETE = handle(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
-  const { a } = await revAccess(req, id);
+  const { a, review } = await revAccess(req, id);
   const ref = col.revisions().doc(id);
   await db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data() as Revision;
     const verdicts = (r.verdicts ?? []).filter((x) => !(x.author.kind === a.author.kind && x.author.id === a.author.id));
     tx.update(ref, { verdicts, approvals: approvalsOf(verdicts) });
   });
+  notify(req, { type: "updated", reviewId: review.id });
   return ok({ ok: true });
 });

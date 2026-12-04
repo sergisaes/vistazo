@@ -6,7 +6,7 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { capture, client, env, fromDir, gitBranch, latestRevision, loadConfig, loadKit, prForBranch, publish } from "./core.mjs";
+import { capture, client, env, fromDir, gitBranch, gitCommit, latestRevision, loadConfig, loadKit, prForBranch, publish } from "./core.mjs";
 
 export async function serve() {
   const e = env();
@@ -48,7 +48,7 @@ export async function serve() {
       const testKit = await loadKit(a.kit || cfg.kit, a.kit ? process.cwd() : cfg._dir);
       const review = { branch, prUrl: a.prUrl || prForBranch(), testData: a.testData, testKit };
       const app = cfg.platform || cfg.kinds ? { ...(cfg.platform ? { platform: cfg.platform } : {}), ...(cfg.kinds ? { kinds: cfg.kinds } : {}) } : undefined;
-      const r = await publish(api, project, { title: a.title, summary: a.summary || "", liveUrl: baseUrl, previews: [...(cfg.open || []), ...(a.open || [])], flows, app, origin: a.capture ? "playwright" : "external", review, meta: branch ? { branch } : undefined, log });
+      const r = await publish(api, project, { title: a.title, summary: a.summary || "", liveUrl: baseUrl, previews: [...(cfg.open || []), ...(a.open || [])], flows, app, origin: a.capture ? "playwright" : "external", review, meta: { ...(branch ? { branch } : {}), ...(gitCommit() ? { commit: gitCommit() } : {}) }, log });
       return text(`${r.review.created ? `New review #${r.review.number}` : `v${r.number} of review #${r.review.number}`}: ${r.url}${r.carried ? `. ${r.carried} open comment(s) carried over to this version` : ""}`);
     },
   );

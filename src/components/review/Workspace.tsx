@@ -53,7 +53,7 @@ export default function Workspace({
       mobile || p.platform === "mobile" ? <DeviceMobile key="m" size={16} aria-hidden /> : <Browser key="b" size={16} aria-hidden />,
       waysToOpen(r).length > 0,
     ],
-    ["changes", previous ? `Changes since v${previous.number}` : "Changes", <GitDiff key="d" size={16} aria-hidden />, !!previous],
+    ["changes", previous ? `Changes since v${previous.number}` : "Changes", <GitDiff key="d" size={16} aria-hidden />, !!previous || (ctx.data.me.kind === "user" && r.flows.length > 0)],
   ];
   const panels: [Panel, string, number | string | null][] = [
     ["comments", "Comments", open],
@@ -86,7 +86,7 @@ export default function Workspace({
               <OpenApp revision={r} />
             </div>
           ))}
-        {view === "changes" && <DiffView prev={previous} cur={r} />}
+        {view === "changes" && <DiffView prev={previous} cur={r} versions={ctx.data.versions} reviewId={rv.id} canBaseline={ctx.data.me.kind === "user"} />}
       </div>
 
       <aside className="min-w-0 xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100dvh-5.5rem)] xl:overflow-y-auto xl:pr-1" aria-label="Review panel">

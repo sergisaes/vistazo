@@ -14,11 +14,13 @@
 - **Editing a published version**: versions are not edited; you fix things by publishing another one ("Start from vN"
   in the form copies flows and attachments so you can reorder, remove or add). That way history is never rewritten.
 - **Commenting live on a native app**: would need emulator streaming. Current path: QR/deep link + screenshots.
-- **Visual diff**: compares at low resolution and groups into zones (numbered boxes); it still does not tolerate shifts
-  (if something pushes content down, the zone covers everything below). Next step: region alignment or SSIM, and
-  running it in a worker.
-- **GitHub PR**: only a link (by hand or read with `gh` by the CLI). No state sync, on purpose. A possible next step: a
-  read-only GitHub App (state kept up to date) and, only if a team asks for it, a write check.
+- **Visual diff**: rows are aligned, so vertical shifts are tolerated when both screenshots have the same width.
+  Horizontal shifts, a centred layout over a fixed background, or different widths fall back to a low-resolution
+  comparison that marks everything that moved. Next: run it in a worker.
+- **GitHub**: a personal fine-grained token per app, not a GitHub App (no install flow, no webhooks from GitHub). A
+  merged PR does not close the review on its own yet. GitLab and Bitbucket: only the link.
+- **"Before this review"**: built from closed reviews with the same flow and step keys. Keys that change between
+  reviews have no "before".
 - **Behaviour test** (`scripts/redteam-feedback.ts`): written, not run (needs an API key and costs money).
 - **CLI**: used from the repo (`node cli/bin/vistazo.mjs`); not published on npm.
 - **Retention**: blobs do not expire. Add `ttlDays` or per-project cleanup.
@@ -27,6 +29,6 @@
 
 ## Suggested next iteration
 1. Rate limiting + domain allowlist.
-2. A CI webhook/action to publish per PR and return the approval state as a check.
-3. Notifications (email/Slack) to reviewers when something is published.
-4. A tolerant diff and video comparison by keyframes.
+2. A GitHub App instead of a token: install flow and closing the review when the PR is merged.
+3. Email notifications and @mentions (chat webhooks exist).
+4. Video comparison by keyframes; diff in a worker.

@@ -192,10 +192,10 @@ export async function publishRevision(a: Access, input: PublishInput) {
   for (const f of input.flows)
     for (const s of f.steps)
       for (const as of s.assets)
-        if (!as.pathname.startsWith(`p/${projectId}/`)) throw bad(`Adjunto fuera de la app: ${as.name}`);
+        if (!as.pathname.startsWith(`p/${projectId}/`)) throw bad(`Attachment outside this app: ${as.name}`);
   const keys = new Set<string>();
   for (const f of input.flows) {
-    if (keys.has(f.key)) throw bad(`Recorrido repetido: ${f.key}`);
+    if (keys.has(f.key)) throw bad(`Repeated flow: ${f.key}`);
     keys.add(f.key);
   }
 

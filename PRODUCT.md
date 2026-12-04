@@ -10,7 +10,7 @@ they see (design, product, clients).
 - **App**: a project (site or app). It holds what is permanent: what the app is, its critical flows, who has an
   account, guest links and agent keys. All of that lives in "Settings", in the background.
 - **Review**: a change or feature with its purpose. Title, what changes, what to test, test data, branch and,
-  optionally, a link to the PR (only a link: no state is synced). Comments belong to the review.
+  optionally, a link to the PR (with the GitHub integration, Vistazo keeps a comment and a check on it). Comments belong to the review.
 - **Version**: each round after fixing things from the feedback (v1, v2…). Screenshots per step, live link, check
   results and verdicts. Open comments carry over on their own to the next version of the same review; the diff compares
   with the previous version of the same review.

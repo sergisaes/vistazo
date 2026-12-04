@@ -1,5 +1,9 @@
 # TEMPLATE (inactive: rename it to .yml in YOUR repo only once you have approved it).
-# Publishes a review to Vistazo when a PR has the "visual-review" label.
+# Publishes a version to Vistazo on every push to a PR with the "visual-review" label.
+# The CLI reads the branch, the PR link and the PR head commit from the Actions event,
+# so with the GitHub integration on (Settings > Integrations) the PR gets one Vistazo
+# comment and the "vistazo/review" check on the right commit. Make that check required
+# in the branch rules to block merging until the review is approved.
 name: vistazo-publish
 on:
   pull_request:
@@ -10,16 +14,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       # 1) Your preview step (web: preview deploy; native: OTA per branch) → exports PREVIEW_URL
-      # 2) Your screenshot step (web: npx vistazo publish --capture; native: runner → ./screenshots)
+      # 2) Your screenshot step (web: vistazo publish --capture; native: runner → ./screenshots)
       - name: Publish to Vistazo
         env:
           VISTAZO_URL: ${{ secrets.VISTAZO_URL }}
           VISTAZO_PROJECT: ${{ secrets.VISTAZO_PROJECT }}
           VISTAZO_API_KEY: ${{ secrets.VISTAZO_API_KEY }}
+          # Through env, never interpolated into the script: a PR title is untrusted input.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          npx vistazo publish --config vistazo.config.json --shots ./screenshots \
-            --title "PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}" \
-            --qr "$PREVIEW_URL" --meta pr=${{ github.event.pull_request.number }} --meta commit=${{ github.sha }}
+          node path/to/vistazo/cli/bin/vistazo.mjs publish --config vistazo.config.json --shots ./screenshots \
+            --title "PR #$PR_NUMBER: $PR_TITLE" --qr "$PREVIEW_URL"

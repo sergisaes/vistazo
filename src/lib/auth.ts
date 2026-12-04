@@ -166,7 +166,7 @@ export async function access(req: Request, projectId: string): Promise<Access> {
         project,
         actor: a,
         role: "agent",
-        author: { kind: "agent", id: a.key.id, name: `Agente (${a.key.label})` },
+        author: { kind: "agent", id: a.key.id, name: `Agent (${a.key.label})` },
         can: { view: true, comment: false, publish: true, resolve: false, approve: false, manage: false },
       };
     if (a.kind === "guest" && a.projectId === projectId)

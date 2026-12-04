@@ -2,6 +2,7 @@ import { z } from "zod";
 import { need } from "@/lib/auth";
 import { col } from "@/lib/db";
 import { handle, ok } from "@/lib/http";
+import { notify } from "@/lib/integrations";
 import type { Revision } from "@/lib/model";
 import { reviewAccess } from "@/lib/revaccess";
 import { kitSchema } from "@/lib/kit";
@@ -20,8 +21,8 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
   return ok({ review, versions });
 });
 
-// Edit the review (owner or editor). The PR link is just a link:
-// no state is synced with GitHub.
+// Edit the review (owner or editor). With the GitHub integration, a change here
+// (closing it, a new PR link) refreshes the PR comment and check.
 const patch = z.object({
   title: z.string().trim().min(1).max(160).optional(),
   purpose: z.string().max(20000).optional(),
@@ -46,5 +47,6 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   if (b.status === "closed") Object.assign(upd, { status: "closed", closedAt: Date.now(), closedBy: a.author });
   if (b.status === "open") Object.assign(upd, { status: "open", closedAt: null, closedBy: null });
   await col.reviews().doc(id).update(upd);
+  notify(req, { type: b.status === "closed" ? "closed" : "updated", reviewId: id, actor: a.author });
   return ok({ ok: true });
 });

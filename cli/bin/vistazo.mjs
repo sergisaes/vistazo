@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { capture, client, env, fromDir, gitBranch, latestRevision, loadConfig, loadKit, prForBranch, publish } from "../lib/core.mjs";
+import { capture, client, env, fromDir, gitBranch, gitCommit, latestRevision, loadConfig, loadKit, prForBranch, publish } from "../lib/core.mjs";
 
 const HELP = `vistazo: visual review for people who build with agents
 
@@ -32,8 +32,9 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
       (QR label page format: its JSON or the whole HTML page). --qr / --deeplink /
       --download: how to open the version on a phone (Expo or Metro QR, EAS Update
       link, TestFlight, APK…). The review's open comments carry over to the new
-      version on their own. Without --pr, if you have gh, the branch's PR is linked
-      (read only; no state is synced).
+      version on their own. Without --pr, the PR comes from the GitHub Actions event
+      or from gh (read only). The commit (meta.commit) is sent so that, with the
+      GitHub integration on, the vistazo/review check lands on the right commit.
 
   vistazo feedback [<versionId>] [--json]
       Prompt for your agent (default) or JSON, for your branch's review. Comments that
@@ -124,6 +125,8 @@ async function main() {
       : { branch, prUrl: o.pr || prForBranch(), testData: o["test-data"], testKit };
     if (o.review && testKit) review.testKit = testKit;
     if (branch && !meta.branch) meta.branch = branch;
+    const commit = gitCommit();
+    if (commit && !meta.commit) meta.commit = commit;
     const r = await publish(api, project, { title: o.title, summary, liveUrl: baseUrl, previews, meta, flows, origin, review, app, log });
     log(
       r.review.created

@@ -1,6 +1,7 @@
 import { access, need } from "@/lib/auth";
 import { col } from "@/lib/db";
 import { handle, ok } from "@/lib/http";
+import { notify } from "@/lib/integrations";
 import type { Revision } from "@/lib/model";
 import { ensureMigrated, publishRevision, publishSchema } from "@/lib/revisions";
 
@@ -27,6 +28,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
   need(a, "publish");
   const input = publishSchema.parse(await req.json());
   const { revision, review, created, carried } = await publishRevision(a, input);
+  notify(req, { type: "published", reviewId: review.id, actor: a.author });
   const origin = new URL(req.url).origin;
   return ok({
     id: revision.id,

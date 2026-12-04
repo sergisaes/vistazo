@@ -5,6 +5,7 @@ import { access, need, needScope } from "@/lib/auth";
 import { clean } from "@/lib/untrusted";
 import { col } from "@/lib/db";
 import { handle, notFound, ok } from "@/lib/http";
+import { notify } from "@/lib/integrations";
 import type { Comment } from "@/lib/model";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -55,5 +56,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
       events: FieldValue.arrayUnion({ type: "reopened", at: now, by: a.author, revisionId: b.revisionId }),
     });
   }
+  if (c.reviewId)
+    notify(req, b.action === "reply" ? { type: "comment", reviewId: c.reviewId, actor: a.author, excerpt: b.body } : { type: "updated", reviewId: c.reviewId });
   return ok({ comment: (await ref.get()).data() });
 });

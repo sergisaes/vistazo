@@ -22,8 +22,8 @@ and shares it with a QR code. Nothing here is connected to any real project.
 2. Hardware mocks (scanner, camera, printer) to walk through flows without a device.
 3. A runner that leaves screenshots per step (Appium/WDIO, Maestro) on an emulator.
 4. A CI step that, after publishing the PR's OTA update, calls `vistazo publish --shots … --qr … --meta …`.
-5. (Optional) Returning Vistazo's approval state as a PR check. Not done yet in Vistazo.
+5. (Optional) The GitHub integration (Settings → Integrations): a PR comment and a `vistazo/review` check.
 
 ## What is not covered
 - Commenting live on the native app (it would need emulator streaming).
-- Syncing PR state with the review (by design: the PR is only a link).
+- Closing the review when the PR is merged (not yet).

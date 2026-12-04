@@ -1,6 +1,6 @@
 // Copies the production demo into the local Firestore emulator, ONLY reading from
-// production through the public API with the demo account. Data is written in the
-// pre-review format, so the first local load also exercises the automatic migration.
+// production through the public API with the demo account. Reviews, versions and
+// comments are copied as they are.
 // Start an empty emulator before running it.
 //   FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 SOURCE=https://vistazo-pi.vercel.app DEMO_PASSWORD=… node scripts/seed-local.mjs
 import { randomBytes, scryptSync } from "node:crypto";
@@ -38,6 +38,22 @@ for (const pr of projects) {
   const owner = d.members.find((m) => m.role === "owner");
   for (const m of d.members)
     await db.collection("users").doc(m.id).set({ id: m.id, email: m.email, name: m.name, passwordHash: hash(PW), createdAt: Date.now() });
+  const seen = new Set();
+  let nVersions = 0;
+  for (const rs of d.reviews) {
+    const { review, versions } = await get(`/api/reviews/${rs.id}`);
+    await db.collection("reviews").doc(review.id).set(review);
+    for (const v of versions) {
+      const full = await get(`/api/revisions/${v.id}`);
+      await db.collection("revisions").doc(v.id).set(full.revision);
+      nVersions++;
+      for (const c of full.comments)
+        if (!seen.has(c.id)) {
+          seen.add(c.id);
+          await db.collection("comments").doc(c.id).set(c);
+        }
+    }
+  }
   await db.collection("projects").doc(pr.id).set({
     id: pr.id,
     name: d.project.name,
@@ -45,19 +61,12 @@ for (const pr of projects) {
     checklist: d.project.checklist,
     members,
     memberIds: Object.keys(members),
-    createdAt: Date.now(),
+    createdAt: d.project.createdAt ?? Date.now(),
     createdBy: owner.id,
-    revisionCount: d.project.revisionCount,
+    revisionCount: nVersions,
+    reviewCount: d.reviews.reduce((n, r) => Math.max(n, r.number), 0),
+    ...(d.project.platform ? { platform: d.project.platform } : {}),
+    kinds: d.project.kinds ?? [],
   });
-  const seen = new Set();
-  for (const r of d.revisions) {
-    const full = await get(`/api/revisions/${r.id}`);
-    await db.collection("revisions").doc(r.id).set(full.revision);
-    for (const c of full.comments)
-      if (!seen.has(c.id)) {
-        seen.add(c.id);
-        await db.collection("comments").doc(c.id).set(c);
-      }
-  }
-  console.log(`✓ ${d.project.name}: ${d.revisions.length} versions, ${seen.size} comments, ${d.members.length} people`);
+  console.log(`✓ ${d.project.name}: ${d.reviews.length} reviews, ${nVersions} versions, ${seen.size} comments, ${d.members.length} people`);
 }

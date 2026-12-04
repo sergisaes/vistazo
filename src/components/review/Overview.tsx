@@ -8,7 +8,7 @@ import type { Comment, Verdict } from "@/lib/model";
 import { Item } from "./CommentList";
 import OpenApp, { waysToOpen } from "./OpenApp";
 import { TestPlan } from "./TestPlan";
-import type { Ctx } from "./types";
+import type { Ctx, ReviewData } from "./types";
 
 export type Go = (tab: "review" | "versions", opts?: { view?: "screens" | "live" | "changes"; panel?: "kit" | "test" | "comments"; flow?: string }) => void;
 
@@ -250,6 +250,7 @@ export default function Overview({
                 <PrLink url={rv.prUrl} />
               </p>
             )}
+            {rv.github && <GithubLine g={rv.github} />}
           </Side>
         )}
 
@@ -404,5 +405,31 @@ function Composer({ ctx, onFinish }: { ctx: Ctx; onFinish?: () => void }) {
         </div>
       </div>
     </form>
+  );
+}
+
+const CHECK = {
+  success: { t: "Check passing", c: "text-ok" },
+  failure: { t: "Check failing", c: "text-bad" },
+  pending: { t: "Check pending", c: "text-warn" },
+} as const;
+
+/** What Vistazo last wrote on GitHub (PR comment and vistazo/review check). */
+function GithubLine({ g }: { g: NonNullable<ReviewData["review"]["github"]> }) {
+  if (g.error)
+    return (
+      <p className="mt-1.5 text-[13px] text-bad" title={g.error}>
+        GitHub could not be updated. <span className="text-muted">{g.error}</span>
+      </p>
+    );
+  const c = g.state ? CHECK[g.state] : null;
+  return (
+    <p className="mt-1.5 text-[13px] text-muted">
+      {c && <span className={`font-medium ${c.c}`}>{c.t}</span>}
+      {c && " · "}
+      {g.commentId ? "PR comment up to date" : g.prNumber ? "On the PR" : "No PR found for this branch yet"}
+      {", "}
+      <Ago t={g.syncedAt} />
+    </p>
   );
 }

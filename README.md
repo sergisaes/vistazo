@@ -17,7 +17,9 @@ as instructions.
 |---|---|
 | **Reviews like a PR** | Overview (the conversation), Review (screenshots, live or on mobile, changes) and Versions (like commits). |
 | **Anchored comments** | On a point of a screenshot, of the live site or of a moment in a video. They stay open in the next version. |
-| **Visual diff** | Numbered zones that changed between versions. Identical screens are hidden. A **Scanner** sweeps the new screen over the old one and stamps each zone as the beam passes it. |
+| **Visual diff** | Numbered zones that changed. Rows of pixels are aligned like lines in `git diff`, so content that only moved is not marked. Compare with any earlier version or with **before this review** (the latest screenshot of each screen in closed reviews). Zones, slider, side by side, overlay (with a difference mode) and a **Scanner**. |
+| **GitHub** | Optional, per app: one comment on the PR kept up to date, and a `vistazo/review` check (pending, failing on changes requested, passing when approved). Make it required and nothing merges without a visual approval. Finds the PR by link or branch. |
+| **Webhooks** | Slack, Discord or signed JSON on new versions, verdicts, comments and closing. |
 | **Test kit** | Users, codes, products… each with its own QR, one at a time. Each app defines its own data types. |
 | **Mobile apps** | Expo/Metro or EAS Update QR, deep link or download; screenshots from a simulator, Maestro or Appium. |
 | **Guests** | A link that opens a single review, revocable and with an expiry date. Guests comment; approving is for accounts. |
@@ -146,8 +148,25 @@ node cli/bin/vistazo.mjs reviews                    # the app's reviews and thei
 node cli/bin/vistazo.mjs mcp                        # MCP server over stdio
 ```
 
-Without `--pr`, if `gh` is installed and signed in, the CLI reads the branch's PR (`gh pr view`, read only) and stores
-**only the link**: no state is synced and nothing is written to GitHub.
+Without `--pr`, the CLI takes the PR from the GitHub Actions event or, if `gh` is installed and signed in, from `gh pr
+view` (read only). It also sends the commit (`meta.commit`: the PR head in Actions, `HEAD` elsewhere). The CLI never
+writes to GitHub; with the GitHub integration on, the **server** keeps one comment on the PR and the `vistazo/review`
+check up to date (see "Integrations").
+
+## Integrations
+
+Settings → Integrations (owner only). Secrets are encrypted at rest (AES-256-GCM with `VISTAZO_ENCRYPTION_KEY`, or a
+key derived from `SESSION_SECRET`) and never sent back to the browser.
+
+- **GitHub**: a fine-grained token for one repo with *Pull requests: read and write* and *Commit statuses: read and
+  write*. On every version, comment, verdict and close, Vistazo edits a single PR comment (state, version, counts and
+  links; never comment text or screenshots) and sets the `vistazo/review` status on the PR head. If commits were pushed
+  after the reviewed version, the check stays pending: "publish a new version to review them".
+- **Webhooks**: Slack/Discord incoming webhooks or any https endpoint. JSON is signed:
+  `X-Vistazo-Signature: sha256=HMAC(secret, body)`; third-party text arrives only inside `untrusted`. Private and
+  local addresses are refused, and redirects are not followed.
+- Everything runs after the response (`after()`): a slow or broken integration never blocks a review. The last result
+  is shown in Settings and next to the review.
 
 `vistazo.config.json` (real example in `demo/vistazo.config.json`): `baseUrl`, `allowHosts` (the CLI refuses to capture
 other hosts), `viewport`, `mask`, `video` and `flows[]` with a plain-language `description` + `actions` written by the

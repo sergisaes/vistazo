@@ -3,7 +3,8 @@ import { z } from "zod";
 import { need } from "@/lib/auth";
 import { col } from "@/lib/db";
 import { bad, handle, ok } from "@/lib/http";
-import type { Anchor, Comment } from "@/lib/model";
+import { notify } from "@/lib/integrations";
+import type { Anchor, Comment, Revision } from "@/lib/model";
 import { revAccess } from "@/lib/revaccess";
 import { clean } from "@/lib/untrusted";
 
@@ -34,6 +35,15 @@ const anchor = z.discriminatedUnion("type", [
 ]);
 
 const schema = z.object({ anchor, body: z.string().trim().min(1).max(4000) });
+
+/** "Checkout > Pay" or "Live, /cart": where the comment points, for notifications. */
+function whereOf(rev: Revision, an: Anchor) {
+  if (an.type === "live") return `Live, ${an.url.replace(/^https?:\/\/[^/]+/, "") || "/"}`;
+  if (an.type === "general") return undefined;
+  const f = rev.flows.find((x) => x.key === an.flowKey);
+  const s = f?.steps.find((x) => x.key === an.stepKey);
+  return f && s ? `${f.title} > ${s.title}` : undefined;
+}
 
 export const POST = handle(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
@@ -72,5 +82,6 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     createdAt: now,
   };
   await col.comments().doc(c.id).set(c);
+  notify(req, { type: "comment", reviewId: rev.reviewId, actor: a.author, excerpt: c.body, where: whereOf(rev, an) });
   return ok({ comment: c });
 });

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import TopBar, { Crumb } from "@/components/TopBar";
 import { Ago, AppMark, Avatar, CopyButton, ErrorNote, PrLink, StateLabel, plural } from "@/components/ui";
 import { KindIcon } from "@/components/review/Kit";
+import Integrations from "@/components/Integrations";
 import { DEFAULT_KINDS, KIND_COLORS, KIND_ICONS, type KindDef } from "@/lib/kit";
 import { api, fmtDate } from "@/lib/client";
 import type { ReviewSummary } from "@/lib/revisions";
@@ -560,6 +561,8 @@ function Settings({ d, reload }: { d: Data; reload: () => void }) {
           </ul>
         </section>
       )}
+
+      {d.me.can.manage && <Integrations pid={pid} />}
 
       {d.me.can.manage && (
         <section className="card p-5" aria-labelledby="s-keys">
