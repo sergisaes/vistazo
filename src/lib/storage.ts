@@ -18,7 +18,7 @@ export function localDir() {
   const d = process.env.VISTAZO_LOCAL_FILES;
   if (!d) return null;
   if (process.env.VERCEL) throw new Error("VISTAZO_LOCAL_FILES can't be used on Vercel: its disk is not persistent");
-  return path.resolve(d);
+  return path.resolve(/* turbopackIgnore: true */ d);
 }
 
 /** Which store new uploads go to. Throws in local mode without a local folder. */
@@ -31,7 +31,7 @@ export function uploadTarget(): "local" | "blob" {
 function fileOf(pathname: string) {
   const dir = localDir();
   if (!dir || !PATH_RE.test(pathname) || pathname.includes("..")) return null;
-  const f = path.resolve(dir, pathname);
+  const f = path.resolve(/* turbopackIgnore: true */ dir, pathname);
   return f.startsWith(dir + path.sep) ? f : null;
 }
 
