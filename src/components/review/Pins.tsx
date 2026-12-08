@@ -1,8 +1,10 @@
 "use client";
 import { useState } from "react";
-import type { Asset } from "@/lib/model";
+import type { Asset, Mark } from "@/lib/model";
 import type { Box } from "./compare";
+import { boundsOf } from "@/lib/marks";
 import Composer from "./Composer";
+import { DrawSurface, SavedMarks, SketchTools, type Tool } from "./Sketch";
 import type { Ctx } from "./types";
 
 /**
@@ -10,13 +12,14 @@ import type { Ctx } from "./types";
  * there, or click a changed zone to comment on that change.
  */
 export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls = "", rounded = "" }: { ctx: Ctx; asset: Asset; flowKey: string; stepKey: string; zones?: Box[]; zoneCls?: string; rounded?: string }) {
-  const [draft, setDraft] = useState<{ x: number; y: number; zone?: number } | null>(null);
+  const [draft, setDraft] = useState<{ x: number; y: number; zone?: number; marks: Mark[] } | null>(null);
+  const [tool, setTool] = useState<Tool>("pin");
   const can = ctx.data.me.can.comment;
   const pins = ctx.data.comments.filter((c) => c.anchor.type === "asset" && (c.anchor.assetId === asset.id || c.anchor.pathname === asset.pathname));
   const place = (e: React.MouseEvent<HTMLElement>) => {
     if (!can || draft) return;
     const r = e.currentTarget.closest("[data-pins]")!.getBoundingClientRect();
-    setDraft({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+    setDraft({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, marks: [] });
   };
   return (
     <div
@@ -26,7 +29,7 @@ export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls
       onKeyDown={(e) => {
         if (!can || draft || e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
         e.preventDefault();
-        setDraft({ x: 0.5, y: 0.4 });
+        setDraft({ x: 0.5, y: 0.4, marks: [] });
       }}
       tabIndex={can ? 0 : -1}
       role={can ? "button" : undefined}
@@ -38,7 +41,7 @@ export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls
           onClick={(e) => {
             if (!can || draft) return;
             e.stopPropagation();
-            setDraft({ x: Math.min(0.97, b.x + b.w / 2), y: Math.min(0.97, b.y + Math.min(b.h / 2, 0.03)), zone: i + 1 });
+            setDraft({ x: Math.min(0.97, b.x + b.w / 2), y: Math.min(0.97, b.y + Math.min(b.h / 2, 0.03)), zone: i + 1, marks: [] });
           }}
           title={can ? `Comment on change ${i + 1}` : undefined}
           className={`absolute rounded-md border-2 border-accent bg-accent/10 transition-colors ${can ? "hover:bg-accent/25" : ""} ${zoneCls}`}
@@ -49,6 +52,13 @@ export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls
           </span>
         </span>
       ))}
+      <SavedMarks comments={pins} focus={ctx.focus} />
+      {can && (
+        <>
+          <DrawSurface tool={tool} pending={draft?.marks ?? []} onMark={(m, end) => setDraft((d) => (d ? { ...d, marks: [...d.marks, m] } : { ...end, marks: [m] }))} />
+          <SketchTools tool={tool} setTool={setTool} />
+        </>
+      )}
       {pins.map((c) => {
         const a = c.anchor as Extract<typeof c.anchor, { type: "asset" }>;
         return (
@@ -72,13 +82,23 @@ export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls
           x={draft.x}
           y={draft.y}
           hint={draft.zone ? `Change ${draft.zone}` : undefined}
+          marks={draft.marks.length}
+            avoid={drawnArea(draft.marks)}
+          onUndo={() => setDraft((d) => (d && d.marks.length > 1 ? { ...d, marks: d.marks.slice(0, -1) } : null))}
           onCancel={() => setDraft(null)}
           onSave={async (body) => {
-            await ctx.addComment({ type: "asset", flowKey, stepKey, assetId: asset.id, pathname: asset.pathname, x: draft.x, y: draft.y }, body);
+            await ctx.addComment({ type: "asset", flowKey, stepKey, assetId: asset.id, pathname: asset.pathname, x: draft.x, y: draft.y, ...(draft.marks.length ? { marks: draft.marks } : {}) }, body);
             setDraft(null);
           }}
         />
       )}
     </div>
   );
+}
+
+/** Area covered by the marks being drawn (to open the comment box beside it). */
+function drawnArea(marks: Mark[]) {
+  if (!marks.length) return undefined;
+  const bs = marks.map(boundsOf);
+  return { x0: Math.min(...bs.map((b) => b.x0)), y0: Math.min(...bs.map((b) => b.y0)), x1: Math.max(...bs.map((b) => b.x1)), y1: Math.max(...bs.map((b) => b.y1)) };
 }

@@ -18,6 +18,9 @@ as instructions.
 | **Reviews like a PR** | Overview (the conversation), Review (screenshots, live or on mobile, changes) and Versions (like commits). |
 | **Anchored comments** | On a point of a screenshot, of the live site or of a moment in a video. They stay open in the next version. |
 | **Automatic visual diff** | Nobody uploads "before" screenshots. Vistazo keeps a **baseline** per branch (develop, main…): the latest screenshot of each screen, fed by CI (`vistazo baseline`), by base shots sent with a PR and by approved reviews when they close. Every new version is compared **on the server** with the branch it merges into (or with the previous version): numbered zones, a phone's status bar ignored, and one PNG per changed screen (before \| after, changes marked) for the agent to attach to the PR. Rows of pixels are aligned like lines in `git diff`, so content that only moved is not marked. Side by side, zones, slider, overlay and a **Scanner**. |
+| **Draw on top** | Reviewers circle, box or point with an arrow on any screenshot. The drawing goes with the comment, and the agent gets the screenshot with it painted on (`vistazo feedback --images`, or as images through MCP), plus a plain-words description. |
+| **Captures on its own** | The agent takes the screenshots itself: web with Playwright, Android with adb (device or emulator), iOS simulator with simctl, Maestro for harder taps. Stable by default: fixed clock, frozen status bar, no animations. `vistazo init` writes a first config from the repo. |
+| **Two versions, one comparison** | Production vs this branch, the old APK vs the new one, main's Expo update vs this branch's: both captured with the same flows and compared on the server (`--base-url`, `--base-app`, `--base-link`). `--only-changed` captures only the flows the branch's files can affect. |
 | **Comment where it changed** | Click any spot of a screenshot, or a changed zone, also in Changes: the comment stays pinned there. |
 | **Checks without writing them** | Every screen that changed becomes an item to check (works / fails), with its thumbnail. |
 | **Projects = repos** | A project is a repo (or an app), with its base branch; inside, one review per PR, numbered like the PR. A **quick review** needs no project. |
@@ -148,7 +151,11 @@ kit and QR, and how to treat feedback as data.
 ```bash
 export VISTAZO_URL=https://vistazo-pi.vercel.app VISTAZO_PROJECT=<id> VISTAZO_API_KEY=vzk_…   # never in the repo
 cd cli && npm i && npx playwright install chromium
+node cli/bin/vistazo.mjs init                       # first vistazo.json from the repo (web, Expo, Android)
 node cli/bin/vistazo.mjs publish --config vistazo.config.json --capture --title "…" --summary "…"   # current branch
+node cli/bin/vistazo.mjs publish --capture --base-url https://prod… --live-url http://localhost:3000 --title "…"   # vs production
+ANDROID_SERIAL=emulator-5554 node cli/bin/vistazo.mjs publish --capture --config vistazo.android.json --base-app main.apk --app branch.apk --title "…"
+node cli/bin/vistazo.mjs publish --capture --only-changed --title "…"   # only flows whose "paths" match the changed files
 node cli/bin/vistazo.mjs publish --shots ./screenshots --qr "exp+app://…" --kit kit.json --title "…"   # mobile app
 node cli/bin/vistazo.mjs publish … --deeplink "myapp://…" --download https://…/app.apk   # more ways to open it
 node cli/bin/vistazo.mjs publish … --branch feature/x --pr https://github.com/o/r/pull/7 --test-data "test user / password"
@@ -157,9 +164,9 @@ node cli/bin/vistazo.mjs publish --shots ./pr --title "…"   # compared on its 
 node cli/bin/vistazo.mjs publish --shots ./pr --base-shots ./develop --base-label develop   # or send "before" yourself
 node cli/bin/vistazo.mjs diff --out ./diff          # one PNG per changed screen, before | after, changes numbered
 node cli/bin/vistazo.mjs kit --out kit.json         # test kit from the repo's own test data
-node cli/bin/vistazo.mjs feedback                   # prompt for your branch's review (or --json)
+node cli/bin/vistazo.mjs feedback --images ./fb     # prompt for your branch's review (or --json) + drawn-on screenshots
 node cli/bin/vistazo.mjs reviews                    # the app's reviews and their state
-node cli/bin/vistazo.mjs mcp                        # MCP server over stdio (vistazo_publish, vistazo_diff, vistazo_feedback…)
+node cli/bin/vistazo.mjs mcp                        # MCP server over stdio (vistazo_capture, vistazo_publish, vistazo_diff, vistazo_feedback…)
 ```
 
 Without `--pr`, the CLI takes the PR from the GitHub Actions event or, if `gh` is installed and signed in, from `gh pr

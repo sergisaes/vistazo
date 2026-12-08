@@ -1,8 +1,10 @@
 "use client";
 import { useRef, useState } from "react";
 import { fileUrl } from "@/lib/client";
-import type { Asset } from "@/lib/model";
+import type { Asset, Mark } from "@/lib/model";
+import { boundsOf } from "@/lib/marks";
 import Composer from "./Composer";
+import { DrawSurface, SavedMarks, SketchTools, type Tool } from "./Sketch";
 import { Frame } from "./Shot";
 import type { Ctx } from "./types";
 
@@ -23,7 +25,8 @@ export default function AssetViewer({
   /** A phone screenshot: shown in a phone frame, sized to fit the screen's height. */
   portrait?: boolean;
 }) {
-  const [draft, setDraft] = useState<{ x: number; y: number; t?: number } | null>(null);
+  const [draft, setDraft] = useState<{ x: number; y: number; t?: number; marks: Mark[] } | null>(null);
+  const [tool, setTool] = useState<Tool>("pin");
   const video = useRef<HTMLVideoElement>(null);
   const pins = ctx.data.comments.filter((c) => c.anchor.type === "asset" && c.anchor.assetId === asset.id);
   const canComment = ctx.data.me.can.comment;
@@ -34,15 +37,16 @@ export default function AssetViewer({
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
     video.current?.pause();
-    setDraft({ x: 0.5, y: 0.4, t: video.current ? video.current.currentTime : undefined });
+    setDraft({ x: 0.5, y: 0.4, t: video.current ? video.current.currentTime : undefined, marks: [] });
   };
   const place = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!canComment || draft) return;
     const r = e.currentTarget.getBoundingClientRect();
     const t = video.current ? video.current.currentTime : undefined;
     video.current?.pause();
-    setDraft({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, t });
+    setDraft({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, t, marks: [] });
   };
+  const drawable = canComment && asset.kind === "image";
 
   if (asset.kind === "artifact")
     return (
@@ -78,6 +82,13 @@ export default function AssetViewer({
         role={canComment ? "button" : undefined}
         aria-label={canComment ? "Comment on this screenshot. With a mouse, click the spot; with the keyboard, press Enter." : undefined}
       >
+        {asset.kind === "image" && <SavedMarks comments={pins} focus={ctx.focus} />}
+        {drawable && (
+          <>
+            <DrawSurface tool={tool} pending={draft?.marks ?? []} onMark={(m, end) => setDraft((d) => (d ? { ...d, marks: [...d.marks, m] } : { ...end, marks: [m] }))} />
+            <SketchTools tool={tool} setTool={setTool} />
+          </>
+        )}
         {pins.map((c) => {
           const a = c.anchor as Extract<typeof c.anchor, { type: "asset" }>;
           return (
@@ -102,9 +113,13 @@ export default function AssetViewer({
             x={draft.x}
             y={draft.y}
             hint={draft.t != null ? `At second ${draft.t.toFixed(1)}` : undefined}
+            marks={draft.marks.length}
+            avoid={drawnArea(draft.marks)}
+            onUndo={() => setDraft((d) => (d && d.marks.length > 1 ? { ...d, marks: d.marks.slice(0, -1) } : null))}
             onCancel={() => setDraft(null)}
             onSave={async (body) => {
-              await ctx.addComment({ type: "asset", flowKey, stepKey, assetId: asset.id, ...draft }, body);
+              const { marks, ...at } = draft;
+              await ctx.addComment({ type: "asset", flowKey, stepKey, assetId: asset.id, ...at, ...(marks.length ? { marks } : {}) }, body);
               setDraft(null);
             }}
           />
@@ -124,4 +139,11 @@ export default function AssetViewer({
       {asset.caption && <figcaption className="mt-2 max-w-prose text-center text-xs text-muted">{asset.caption}</figcaption>}
     </figure>
   );
+}
+
+/** Area covered by the marks being drawn (to open the comment box beside it). */
+function drawnArea(marks: Mark[]) {
+  if (!marks.length) return undefined;
+  const bs = marks.map(boundsOf);
+  return { x0: Math.min(...bs.map((b) => b.x0)), y0: Math.min(...bs.map((b) => b.y0)), x1: Math.max(...bs.map((b) => b.x1)), y1: Math.max(...bs.map((b) => b.y1)) };
 }

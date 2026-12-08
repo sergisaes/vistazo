@@ -81,6 +81,12 @@ export async function markedImage(before: Buffer | null, after: Buffer, zones: Z
   const total = TOP + Math.max(A.h, B?.h ?? 0) + PAD;
   const ax = PAD + (B ? B.w + GAP : 0);
   const r = Math.max(14, Math.round(A.w / 36));
+  // The number sits outside its zone (left of it, or above when there is no room) so it never covers what changed.
+  const badge = (x: number, y: number, w: number, n: number) => {
+    const left = x - r - 6 >= ax + r;
+    const cx = left ? x - r - 6 : Math.min(x + r, ax + A.w - r), cy = left ? y + r : Math.max(TOP + r, y - r - 6);
+    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${ACCENT}"/><text x="${cx}" y="${cy + r * 0.38}" font-size="${Math.round(r * 1.05)}" fill="#fff" text-anchor="middle">${n}</text>`;
+  };
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${total}">
   <style>text{font-family:Helvetica,Arial,sans-serif;font-weight:600}</style>
   ${B ? `<text x="${PAD}" y="${TOP - 22}" font-size="22" fill="#52525b">${esc(labels[0])}</text>` : ""}
@@ -89,7 +95,7 @@ export async function markedImage(before: Buffer | null, after: Buffer, zones: Z
     .map((z, i) => {
       const x = ax + z.x * A.w, y = TOP + z.y * A.h, w = z.w * A.w, h = z.h * A.h;
       return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${ACCENT}" fill-opacity="0.10" stroke="${ACCENT}" stroke-width="4"/>
-  <circle cx="${x}" cy="${y}" r="${r}" fill="${ACCENT}"/><text x="${x}" y="${y + r * 0.38}" font-size="${Math.round(r * 1.05)}" fill="#fff" text-anchor="middle">${i + 1}</text>`;
+  ${badge(x, y, w, i + 1)}`;
     })
     .join("\n  ")}
 </svg>`;

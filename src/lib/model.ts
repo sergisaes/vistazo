@@ -272,6 +272,16 @@ export interface BaselineScreen {
   from?: { reviewId?: string; reviewNumber?: number; revisionId?: string; how: "ci" | "base-shots" | "review" };
 }
 
+/**
+ * What a reviewer drew on a screenshot, tied to their comment: a freehand stroke, a box
+ * or an arrow. `pts` are flat x,y pairs in fractions 0..1 of the screenshot (a box and
+ * an arrow have two points: corner to corner, tail to head).
+ */
+export interface Mark {
+  kind: "pen" | "box" | "arrow";
+  pts: number[];
+}
+
 export type Anchor =
   | { type: "general" }
   | { type: "step"; flowKey: string; stepKey: string }
@@ -284,6 +294,7 @@ export type Anchor =
       x: number; // 0..1
       y: number; // 0..1
       t?: number; // seconds (video)
+      marks?: Mark[]; // drawn on top of the screenshot
     }
   | {
       type: "live";

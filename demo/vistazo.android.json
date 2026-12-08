@@ -1,0 +1,176 @@
+{
+  "$comment": "The fictional Brasa web app on an Android phone (emulator), in Chrome, through adb. Base and this version come from --base-url / --live-url, as on the web. A native app would use device.package and deep links instead of Chrome. device.reset starts Chrome fresh for each version; device.locale puts it in Spanish so it never offers to translate.",
+  "platform": "mobile",
+  "device": {
+    "kind": "android",
+    "package": "com.android.chrome",
+    "reset": true,
+    "locale": "es-ES"
+  },
+  "baseUrl": "http://10.0.2.2:8090/v1/",
+  "settleMs": 1200,
+  "flows": [
+    {
+      "key": "compra",
+      "title": "Customer creates an order and reaches checkout",
+      "steps": [
+        {
+          "key": "login",
+          "title": "Sign in",
+          "actions": [
+            {
+              "open": "index.html"
+            },
+            {
+              "wait": 3000
+            },
+            {
+              "tapIfText": [
+                "Use without an account",
+                "Usar sin una cuenta"
+              ]
+            },
+            {
+              "tapIfText": [
+                "No thanks",
+                "No, gracias"
+              ]
+            },
+            {
+              "tapIfText": [
+                "More",
+                "Más"
+              ]
+            },
+            {
+              "tapIfText": [
+                "Got it",
+                "Entendido"
+              ]
+            },
+            {
+              "tapIfText": [
+                "Got it",
+                "Entendido"
+              ]
+            },
+            {
+              "waitText": "Entrar"
+            },
+            {
+              "dismissIfText": [
+                "Translate page?",
+                "¿Traducir página?",
+                "Save password?",
+                "¿Guardar contraseña?",
+                "Change your password",
+                "Cambia la contraseña",
+                "inactive tabs",
+                "pestañas inactivas"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "catalogo",
+          "title": "Catalog",
+          "actions": [
+            {
+              "tapId": "email"
+            },
+            {
+              "type": "cliente@brasa.test"
+            },
+            {
+              "tapId": "pw"
+            },
+            {
+              "type": "${env:BRASA_DEMO_PASSWORD}"
+            },
+            {
+              "hideKeyboard": true
+            },
+            {
+              "tapText": "Entrar"
+            },
+            {
+              "wait": 1500
+            },
+            {
+              "tapIfText": "OK"
+            },
+            {
+              "tapIfText": "Aceptar"
+            },
+            {
+              "waitText": "Etiop"
+            },
+            {
+              "dismissIfText": [
+                "Translate page?",
+                "¿Traducir página?",
+                "Save password?",
+                "¿Guardar contraseña?",
+                "Change your password",
+                "Cambia la contraseña",
+                "inactive tabs",
+                "pestañas inactivas"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "carrito",
+          "title": "Cart with two coffees",
+          "actions": [
+            {
+              "tapText": {
+                "text": "Añadir",
+                "exact": true
+              }
+            },
+            {
+              "wait": 600
+            },
+            {
+              "swipe": "up"
+            },
+            {
+              "wait": 600
+            },
+            {
+              "tapText": {
+                "text": "Añadir",
+                "exact": true
+              }
+            },
+            {
+              "open": "carrito.html"
+            },
+            {
+              "wait": 2000
+            },
+            {
+              "tapIfText": "OK"
+            },
+            {
+              "tapIfText": "Aceptar"
+            },
+            {
+              "dismissIfText": [
+                "Translate page?",
+                "¿Traducir página?",
+                "Save password?",
+                "¿Guardar contraseña?",
+                "Change your password",
+                "Cambia la contraseña",
+                "inactive tabs",
+                "pestañas inactivas"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

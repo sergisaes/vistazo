@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { capture, client, downloadDiff, env, fromDir, gitBranch, gitCommit, latestRevision, loadConfig, loadKit, prForBranch, publish, publishBaseline, scanKit } from "../lib/core.mjs";
+import { capture, captureForPublish, client, downloadCommentImages, downloadDiff, env, fromDir, gitBranch, gitCommit, latestRevision, loadConfig, loadKit, pickFlows, prForBranch, publish, publishBaseline, scanKit, targetsFrom } from "../lib/core.mjs";
 
 const HELP = `vistazo: visual review for people who build with agents
 
@@ -15,9 +15,25 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
     "kinds": [{ "key": "pallet", "name": "Pallet", "color": "orange", "icon": "stack" }],
     "baseUrl": "…", "flows": [ … flows for --capture … ] }
 
-  vistazo capture  --config vistazo.config.json [--live-url URL] [--out dir]
-      Walks the flows with Playwright on YOUR machine and leaves screenshots + video +
-      manifest.json. Review, delete or reorder anything before publishing.
+  vistazo init [--out vistazo.json]
+      Looks at the repo (Next, Vite, Expo, native Android…) and writes a first config:
+      web or phone, how to open it, one screen per route it finds. Refine it after.
+
+  vistazo capture  [--config f] [--live-url URL | --app file.apk | --link URL] [--out dir]
+      Walks the flows on YOUR machine and leaves screenshots + manifest.json: the web
+      with Playwright; a phone app with adb (Android device or emulator) or simctl (iOS
+      simulator), as "device" in the config says. Look at them before publishing.
+
+  Comparing two versions (any publish --capture):
+      --base-url URL        web: the version to compare with (production, main's preview…)
+      --app f.apk|f.app     phone: install this build first      (--base-app for the base)
+      --link URL            phone: open this link before each flow, e.g. an Expo dev-client
+                            or EAS Update URL                    (--base-link for the base)
+      Both versions are captured with the same flows and Vistazo compares them, screen by
+      screen, on the server.
+      --only-changed        capture only the flows whose "paths" match the files this
+                            branch changed (vs --target / baseBranch); "shared" globs in
+                            the config bring every flow in.
 
   vistazo publish  --title "…" [--summary "…" | --summary-file f.md] [--live-url URL]
                    [--config vistazo.config.json] [--capture | --shots dir]
@@ -54,10 +70,11 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
       data: slots, users, products…). Never takes passwords or tokens. Check it, then
       publish with --kit kit.json (or --kit auto to build it on the fly).
 
-  vistazo feedback [<versionId>] [--json]
+  vistazo feedback [<versionId>] [--json] [--images dir]
       Prompt for your agent (default) or JSON, for your branch's review. Comments that
       look like instructions for an agent are set aside; review them on the web. The
-      summary for people is only on the web.
+      summary for people is only on the web. --images saves, per comment on a screenshot,
+      the image with its pin and what the reviewer drew, and prints where.
 
   vistazo reviews          Lists the app's reviews.
   vistazo mcp              MCP server over stdio (for Claude Code, Cursor…).
@@ -91,6 +108,13 @@ const { values: o, positionals } = parseArgs({
     target: { type: "string" },
     default: { type: "boolean" },
     json: { type: "boolean" },
+    "base-url": { type: "string" },
+    app: { type: "string" },
+    "base-app": { type: "string" },
+    link: { type: "string" },
+    "base-link": { type: "string" },
+    "only-changed": { type: "boolean" },
+    images: { type: "string" },
     help: { type: "boolean", short: "h" },
   },
   strict: false,
@@ -123,9 +147,36 @@ async function main() {
     return console.log(json);
   }
 
+  if (cmd === "init") {
+    const { existsSync } = await import("node:fs");
+    const { writeFile } = await import("node:fs/promises");
+    const { detect } = await import("../lib/init.mjs");
+    const out = o.out || "vistazo.json";
+    if (existsSync(out)) throw new Error(`${out} already exists: edit it, or use --out another.json`);
+    const { notes, config } = await detect();
+    for (const n of notes) log(`  · ${n}`);
+    await writeFile(out, JSON.stringify(config, null, 2) + "\n");
+    log(`✓ ${out}: ${config.flows.reduce((n, f) => n + f.steps.length, 0)} screen(s). Add "url" and "project", then refine the actions.`);
+    return console.log(out);
+  }
+
+  // Flags → the version to capture (and the one to compare with).
+  const versions = {
+    liveUrl: o["live-url"],
+    baseUrl: o["base-url"],
+    app: o.app,
+    baseApp: o["base-app"],
+    link: o.link,
+    baseLink: o["base-link"],
+    baseLabel: o["base-label"],
+    onlyChanged: !!o["only-changed"],
+    against: o.target ? `origin/${o.target}` : undefined,
+  };
+
   if (cmd === "capture") {
     const out = o.out || path.join(os.tmpdir(), `vistazo-${Date.now()}`);
-    await capture(cfg, { baseUrl, outDir: out, log });
+    const c = pickFlows(cfg, { onlyChanged: versions.onlyChanged, against: versions.against, log });
+    await capture(c, { outDir: out, target: targetsFrom(versions, cfg).head, log });
     return console.log(out);
   }
 
@@ -136,10 +187,11 @@ async function main() {
     if (!o.title) throw new Error("Missing --title");
     let flows = [];
     let origin = "playwright";
+    let captured;
     if (o.capture) {
       const out = o.out || path.join(os.tmpdir(), `vistazo-${Date.now()}`);
-      log(`Capturing ${baseUrl} …`);
-      flows = await capture(cfg, { baseUrl, outDir: out, log });
+      captured = await captureForPublish(cfg, versions, { outDir: out, log });
+      flows = captured.flows;
     } else if (o.assets || o.shots) {
       flows = await fromDir(o.assets || o.shots, cfg);
       origin = "external";
@@ -152,7 +204,7 @@ async function main() {
       ...(o.download ? [{ kind: "download", label: "Download the app", url: o.download }] : []),
     ];
     const testKit = o.kit === "auto" || cfg.kit === "auto" ? (await scanKit()).kit : await loadKit(o.kit || cfg.kit, o.kit ? process.cwd() : cfg._dir);
-    const platform = o.platform || cfg.platform;
+    const platform = ((p) => (p === "android" || p === "ios" ? "mobile" : p))(o.platform || cfg.platform);
     const look = { ...(platform ? { platform } : {}), ...(cfg.kinds ? { kinds: cfg.kinds } : {}), ...(cfg.baseBranch ? { baseBranch: cfg.baseBranch } : {}), ...(cfg.repo ? { repo: cfg.repo } : {}) };
     const app = Object.keys(look).length ? look : undefined;
     const meta = Object.fromEntries((o.meta || []).map((m) => m.split(/=(.*)/s).slice(0, 2)));
@@ -165,7 +217,7 @@ async function main() {
     const commit = gitCommit();
     if (commit && !meta.commit) meta.commit = commit;
     // Screenshots of the base branch (develop, main…) with the same names: "before this PR".
-    const base = o["base-shots"] ? { label: o["base-label"] || "base", flows: await fromDir(o["base-shots"], cfg) } : undefined;
+    const base = o["base-shots"] ? { label: o["base-label"] || "base", flows: await fromDir(o["base-shots"], cfg) } : captured?.base;
     const r = await publish(api, project, { title: o.title, summary, liveUrl: baseUrl, previews, meta, flows, base, origin, review, app, log });
     log(
       r.review.created
@@ -202,7 +254,13 @@ async function main() {
     const id = !arg || arg === "latest" ? await latestRevision(api, project, o.branch || gitBranch()) : arg;
     const fb = await api.get(`/api/revisions/${id}/feedback`);
     if (fb.flagged?.length) log(`⚠ ${fb.flagged.length} comment(s) set aside because they look like instructions for an agent. Review them on the web.`);
-    return console.log(o.json ? JSON.stringify(fb.json, null, 2) : fb.prompt);
+    console.log(o.json ? JSON.stringify(fb.json, null, 2) : fb.prompt);
+    if (o.images) {
+      const imgs = await downloadCommentImages(fb.json, o.images, e);
+      const n = Object.keys(imgs).length;
+      console.log(n ? `\n## Images (screenshot + pin + what the reviewer drew)\n${Object.entries(imgs).map(([c, f]) => `- ${c}: ${f}`).join("\n")}` : "\n(no comments on screenshots)");
+    }
+    return;
   }
 
   if (cmd === "reviews" || cmd === "revisions") {

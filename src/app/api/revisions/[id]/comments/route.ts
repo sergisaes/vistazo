@@ -11,6 +11,9 @@ import { clean } from "@/lib/untrusted";
 type Ctx = { params: Promise<{ id: string }> };
 
 const frac = z.number().min(0).max(1);
+const mark = z
+  .object({ kind: z.enum(["pen", "box", "arrow"]), pts: z.array(frac).min(4).max(600) })
+  .refine((m) => m.pts.length % 2 === 0 && (m.kind === "pen" || m.pts.length === 4), "A box or an arrow has two points; a stroke, pairs of x,y");
 const anchor = z.discriminatedUnion("type", [
   z.object({ type: z.literal("general") }),
   z.object({ type: z.literal("step"), flowKey: z.string().max(60), stepKey: z.string().max(60) }),
@@ -22,6 +25,7 @@ const anchor = z.discriminatedUnion("type", [
     x: frac,
     y: frac,
     t: z.number().min(0).max(36000).optional(),
+    marks: z.array(mark).max(24).optional(),
   }),
   z.object({
     type: z.literal("live"),

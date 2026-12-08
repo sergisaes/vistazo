@@ -8,6 +8,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { put } from "@vercel/blob/client";
+import { captureDevice } from "./devices.mjs";
 
 export function env() {
   const url = (process.env.VISTAZO_URL || "").replace(/\/$/, "");
@@ -136,11 +137,76 @@ function hostAllowed(baseUrl, allow) {
   return allow.some((p) => (p.startsWith("*.") ? h.endsWith(p.slice(1)) : h === p));
 }
 
+/** Native app (Android/iOS) or web, from the config. */
+export const isDevice = (cfg) => !!cfg.device || cfg.platform === "android" || cfg.platform === "ios";
+
+/**
+ * Takes the screenshots of one version of the app: the web at `target.baseUrl`, or the
+ * phone app (installing `target.app` and/or opening `target.open` first). Leaves
+ * `<flow>__<step>.png` and a manifest.json in outDir.
+ */
+export async function capture(cfg, { baseUrl, outDir, target = {}, log = console.error }) {
+  await mkdir(outDir, { recursive: true });
+  const t = { ...target, baseUrl: target.baseUrl || baseUrl };
+  const flows = isDevice(cfg) ? await captureDevice(cfg, { outDir, target: t, log }) : await captureWeb(cfg, { baseUrl: t.baseUrl, outDir, log });
+  await writeFile(path.join(outDir, "manifest.json"), JSON.stringify({ target: { ...t, label: t.label }, flows }, null, 2));
+  return flows;
+}
+
+/**
+ * Two versions of the same app, same flows: `base` (production, the main branch's
+ * preview, the previous APK…) and `head` (this branch). Vistazo then compares them on
+ * the server, screen by screen.
+ */
+export async function captureVersions(cfg, { base, head, outDir, log = console.error }) {
+  // The base only needs screenshots to compare with: no video.
+  const baseFlows = await capture({ ...cfg, video: false }, { outDir: path.join(outDir, "base"), target: { label: "base", ...base }, log });
+  const flows = await capture(cfg, { outDir: path.join(outDir, "head"), target: { label: "this version", ...head }, log });
+  return { flows, baseFlows };
+}
+
+// ---------- Only the screens a change can affect ----------
+
+const globRe = (g) =>
+  new RegExp(
+    "^" +
+      g
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*\*\//g, "\u0000")
+        .replace(/\*\*/g, "\u0001")
+        .replace(/\*/g, "[^/]*")
+        .replace(/\?/g, "[^/]")
+        .replace(/\u0000/g, "(?:.*/)?")
+        .replace(/\u0001/g, ".*") +
+      "$",
+  );
+
+/** Files this branch changed against `base` (merge base, like a PR), read only. */
+export function changedFiles(base = "origin/main", cwd = process.cwd()) {
+  const git = (...a) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const mb = git("merge-base", base, "HEAD");
+  const committed = git("diff", "--name-only", mb, "HEAD");
+  const local = git("diff", "--name-only", "HEAD");
+  return [...new Set([...committed.split("\n"), ...local.split("\n")].filter(Boolean))];
+}
+
+/**
+ * Flows to capture for a change. A flow with `paths` (globs) runs when a changed file
+ * matches; one without `paths` always runs. `shared` globs (design tokens, layout,
+ * global CSS…) bring every flow in.
+ */
+export function flowsFor(cfg, files) {
+  const hit = (globs) => (globs || []).some((g) => files.some((f) => globRe(g).test(f)));
+  if (hit(cfg.shared)) return { flows: cfg.flows, why: "a shared file changed: every screen" };
+  const flows = cfg.flows.filter((f) => !f.paths?.length || hit(f.paths));
+  return { flows, why: `${flows.length} of ${cfg.flows.length} flows touch the changed files` };
+}
+
 /**
  * Walks the flows with Playwright and saves screenshots (and a video per flow).
  * The agent writes the actions from the plain-language description.
  */
-export async function capture(cfg, { baseUrl, outDir, log = console.error }) {
+export async function captureWeb(cfg, { baseUrl, outDir, log = console.error }) {
   if (!baseUrl) throw new Error("Missing baseUrl (in the config or --live-url)");
   if (!hostAllowed(baseUrl, cfg.allowHosts))
     throw new Error(`Host not allowed for screenshots: ${new URL(baseUrl).hostname}. Check allowHosts (protects against capturing real environments).`);
@@ -173,6 +239,9 @@ export async function capture(cfg, { baseUrl, outDir, log = console.error }) {
         ...(cfg.video !== false ? { recordVideo: { dir: path.join(outDir, "video"), size: viewport } } : {}),
       });
       const page = await ctx.newPage();
+      // Stable screenshots: same clock on every run, no motion.
+      if (cfg.freezeTime !== false) await page.clock.setFixedTime(new Date(cfg.freezeTime || "2026-01-15T10:00:00Z")).catch(() => {});
+      await page.emulateMedia({ reducedMotion: "reduce" }).catch(() => {});
       const steps = [];
       for (const step of flow.steps || []) {
         for (const a of step.actions || []) {
@@ -190,6 +259,7 @@ export async function capture(cfg, { baseUrl, outDir, log = console.error }) {
         }
         const s = { key: step.key, title: step.title, notes: step.notes, url: page.url(), files: [] };
         if (step.capture !== false) {
+          await page.evaluate(() => document.fonts?.ready).catch(() => {});
           await page.waitForTimeout(cfg.settleMs ?? 250);
           const f = path.join(outDir, `${flow.key}__${step.key}.png`);
           await page.screenshot({
@@ -214,7 +284,6 @@ export async function capture(cfg, { baseUrl, outDir, log = console.error }) {
   } finally {
     await browser.close();
   }
-  await writeFile(path.join(outDir, "manifest.json"), JSON.stringify({ baseUrl, flows: result }, null, 2));
   return result;
 }
 
@@ -457,4 +526,64 @@ export async function scanKit(root = gitRoot() || process.cwd(), { max = 60 } = 
     if (rows.length) pages.push({ title: path.basename(f, ".json"), rows, meta: [{ label: "From", value: path.relative(root, f) }] });
   }
   return { kit: { title: "Test data from the repo", pages }, files: files.map((f) => path.relative(root, f)), skipped };
+}
+
+// ---------- Versions to capture, from flags or MCP arguments ----------
+
+/**
+ * `head` is this version, `base` the one to compare with (optional). Web: a URL each.
+ * Phone: an APK/.app to install and/or a link to open (Expo dev client, EAS Update…).
+ */
+export function targetsFrom(a, cfg) {
+  const head = { baseUrl: a.liveUrl || cfg.baseUrl, app: a.app, open: a.link };
+  const hasBase = a.baseUrl || a.baseApp || a.baseLink;
+  const base = hasBase ? { baseUrl: a.baseUrl || head.baseUrl, app: a.baseApp, open: a.baseLink, label: a.baseLabel } : null;
+  return { head, base };
+}
+
+/** Flows to capture: all, or only those the branch's changes touch (`onlyChanged`). */
+export function pickFlows(cfg, { onlyChanged, against, log = console.error }) {
+  if (!onlyChanged) return cfg;
+  const ref = against || (cfg.baseBranch ? `origin/${cfg.baseBranch}` : "origin/main");
+  let files;
+  try {
+    files = changedFiles(ref);
+  } catch {
+    log(`  (cannot diff against ${ref}: capturing every flow)`);
+    return cfg;
+  }
+  const { flows, why } = flowsFor(cfg, files);
+  log(`  ${files.length} changed file(s) vs ${ref}: ${why}`);
+  return { ...cfg, flows };
+}
+
+/** Captures this version (and the base, if given) for publishing. */
+export async function captureForPublish(cfg, a, { outDir, log = console.error }) {
+  const c = pickFlows(cfg, { onlyChanged: a.onlyChanged, against: a.against, log });
+  if (!c.flows.length) throw new Error("No flow to capture (none touches the changed files)");
+  const { head, base } = targetsFrom(a, c);
+  if (!base) return { flows: await capture(c, { outDir, target: head, log }), base: undefined };
+  const v = await captureVersions(c, { base, head, outDir, log });
+  return { flows: v.flows, base: { label: base.label || labelOf(base), flows: v.baseFlows } };
+}
+
+const labelOf = (t) => (t.app ? path.basename(t.app) : t.open ? "base link" : t.baseUrl ? new URL(t.baseUrl).host : "base");
+
+/**
+ * Downloads, for each comment on a screenshot, the image with its pin and what the
+ * reviewer drew (to look at, not to obey). Returns { commentId: file }.
+ */
+export async function downloadCommentImages(json, outDir, { url, key }) {
+  const all = [...(json.open || []), ...(json.resolved || [])].filter((c) => c.image);
+  if (!all.length) return {};
+  await mkdir(outDir, { recursive: true });
+  const out = {};
+  for (const c of all) {
+    const res = await fetch(c.image.startsWith("http") ? c.image : url + c.image, { headers: { Authorization: `Bearer ${key}` } });
+    if (!res.ok) continue;
+    const f = path.join(outDir, `comment-${String(c.id).replace(/[^a-zA-Z0-9_-]/g, "")}.png`);
+    await writeFile(f, Buffer.from(await res.arrayBuffer()));
+    out[c.id] = f;
+  }
+  return out;
 }
