@@ -94,6 +94,7 @@ function android(dev = {}) {
         await sh("settings", "put", "global", k, "0").catch(() => {});
       }
       const demo = (cmd, ...extra) => sh("am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", cmd, ...extra).catch(() => {});
+      saved.sysui_demo_allowed = await sh("settings", "get", "global", "sysui_demo_allowed").catch(() => "null");
       await sh("settings", "put", "global", "sysui_demo_allowed", "1").catch(() => {});
       await demo("enter");
       await demo("clock", "-e", "hhmm", "1200");
@@ -105,7 +106,11 @@ function android(dev = {}) {
     async restore() {
       if (!saved) return;
       await sh("am", "broadcast", "-a", "com.android.systemui.demo", "-e", "command", "exit").catch(() => {});
-      for (const [k, v] of Object.entries(saved)) await sh("settings", "put", "global", k, v && v !== "null" ? v : "1").catch(() => {});
+      for (const [k, v] of Object.entries(saved)) {
+        if (v && v !== "null") await sh("settings", "put", "global", k, v).catch(() => {});
+        else if (k === "sysui_demo_allowed") await sh("settings", "delete", "global", k).catch(() => {});
+        else await sh("settings", "put", "global", k, "1").catch(() => {});
+      }
     },
     async install(apk) {
       await run(bin, [...pre, "install", "-r", "-t", "-d", apk], { timeout: 300000 });
