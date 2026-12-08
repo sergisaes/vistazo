@@ -37,6 +37,9 @@ function android(dev = {}) {
     let xml = "";
     for (let i = 0; i < 3 && !xml.includes("<node"); i++) {
       xml = (await raw(["exec-out", "uiautomator", "dump", "/dev/tty"]).catch(() => Buffer.from(""))).toString("utf8");
+      // Some phones (MIUI) cannot dump to the terminal, only to a file.
+      if (!xml.includes("<node") && (await sh("uiautomator", "dump", "/sdcard/vistazo-ui.xml").catch(() => "")))
+        xml = (await raw(["exec-out", "cat", "/sdcard/vistazo-ui.xml"]).catch(() => Buffer.from(""))).toString("utf8");
       if (!xml.includes("<node")) await sleep(400);
     }
     const out = [];
