@@ -25,6 +25,10 @@ const assetIn = z.object({
   height: z.number().int().positive().optional(),
   origin: z.enum(["playwright", "manual", "external"]).default("manual"),
   caption: z.string().max(500).optional(),
+  ignore: z
+    .array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0).max(1), h: z.number().min(0).max(1) }))
+    .max(40)
+    .optional(),
 });
 
 export const httpsUrl = z

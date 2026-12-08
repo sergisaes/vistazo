@@ -3,7 +3,9 @@
 // the actions a phone understands. Interactions that simctl cannot do (tapping on iOS)
 // go through Maestro: a step can run a Maestro flow and then take the screenshot.
 import { execFile, execFileSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -45,7 +47,7 @@ function android(dev = {}) {
       const [x1, y1, x2, y2] = b.slice(1).map(Number);
       if (x2 <= x1 || y2 <= y1) continue;
       const dec = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-      out.push({ text: dec(at("text")), desc: dec(at("content-desc")), id: at("resource-id"), x: (x1 + x2) / 2, y: (y1 + y2) / 2 });
+      out.push({ text: dec(at("text")), desc: dec(at("content-desc")), id: at("resource-id"), x: (x1 + x2) / 2, y: (y1 + y2) / 2, box: [x1, y1, x2, y2] });
     }
     return out;
   }
@@ -187,7 +189,34 @@ function android(dev = {}) {
       if (op === "maestro") return maestro(v, dev.serial);
       throw new Error(`Unknown action for Android: ${op}`);
     },
+    /**
+     * Areas to leave out of the diff, as fractions of the screen. Each entry: { text } or
+     * { match: "regex" } (on the text or description of what is on screen), { id },
+     * { box: [x0, y0, x1, y1] } (fractions), or "keyboard" (the bottom half while it is up).
+     */
+    async ignored(list = []) {
+      if (!list.length) return [];
+      const s = await screen();
+      const ns = list.some((m) => typeof m === "object" && !m.box) ? await nodes() : [];
+      const out = [];
+      const add = ([x1, y1, x2, y2], pad = 4) => out.push({ x: Math.max(0, (x1 - pad) / s.w), y: Math.max(0, (y1 - pad) / s.h), w: Math.min(1, (x2 - x1 + 2 * pad) / s.w), h: Math.min(1, (y2 - y1 + 2 * pad) / s.h) });
+      for (const m of list) {
+        if (m === "keyboard") {
+          if (/mInputShown=true/.test(await sh("dumpsys", "input_method").catch(() => ""))) out.push({ x: 0, y: 0.55, w: 1, h: 0.45 });
+        } else if (m.box) out.push({ x: m.box[0], y: m.box[1], w: m.box[2] - m.box[0], h: m.box[3] - m.box[1] });
+        else {
+          const re = m.match ? new RegExp(m.match, "i") : null;
+          for (const n of ns) {
+            const hit = m.id ? n.id === m.id || n.id.endsWith(`:id/${m.id}`) : [n.text, n.desc].some((t) => t && (re ? re.test(t) : norm(t).includes(norm(m.text || ""))));
+            if (hit) add(n.box);
+          }
+        }
+      }
+      return out.slice(0, 40);
+    },
     async screenshot(file) {
+      // Apps with a secure surface come out black in screencap: Maestro can still see them.
+      if (dev.screenshot === "maestro") return maestroShot(file, dev.serial || process.env.ANDROID_SERIAL, dev.package);
       const png = await raw(["exec-out", "screencap", "-p"]);
       if (png.length < 100 || png.readUInt32BE(0) !== 0x89504e47) throw new Error("The device did not return a screenshot (is the screen on and unlocked?)");
       await writeFile(file, png);
@@ -238,9 +267,24 @@ function ios(dev = {}) {
   };
 }
 
+const maestroBin = () => process.env.MAESTRO_BIN || (existsSync(path.join(os.homedir(), ".maestro/bin/maestro")) ? path.join(os.homedir(), ".maestro/bin/maestro") : "maestro");
+
 /** Runs a Maestro flow (taps, typing, scrolling) on the device; the screenshot comes after. */
 function maestro(file, device) {
-  execFileSync("maestro", [...(device ? ["--device", device] : []), "test", sub(file)], { stdio: ["ignore", "ignore", "inherit"], timeout: 600000 });
+  execFileSync(maestroBin(), [...(device ? ["--device", device] : []), "test", sub(file)], { stdio: ["ignore", "ignore", "inherit"], timeout: 600000 });
+}
+
+/** Screenshot through Maestro (slower than screencap, but it sees secure surfaces). */
+async function maestroShot(file, device, appId = "any") {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "vistazo-maestro-"));
+  try {
+    const flow = path.join(dir, "shot.yaml");
+    await writeFile(flow, `appId: ${JSON.stringify(appId)}\n---\n- takeScreenshot: ${JSON.stringify(path.join(dir, "shot"))}\n`);
+    execFileSync(maestroBin(), [...(device ? ["--device", device] : []), "test", flow], { stdio: ["ignore", "ignore", "inherit"], timeout: 120000 });
+    await writeFile(file, await readFile(path.join(dir, "shot.png")));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 export function deviceFor(cfg) {
@@ -291,8 +335,10 @@ export async function captureDevice(cfg, { outDir, target = {}, log = console.er
         if (step.capture !== false) {
           await sleep(step.settleMs ?? settle);
           const f = path.join(outDir, `${flow.key}__${step.key}.png`);
+          const ignore = (await d.ignored?.([...(cfg.ignore || []), ...(flow.ignore || []), ...(step.ignore || [])])) || [];
           await d.screenshot(f);
           s.files.push(f);
+          if (ignore.length) s.ignore = ignore;
           log(`  📸 ${flow.key}/${step.key}`);
         }
         steps.push(s);

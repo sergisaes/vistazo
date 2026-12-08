@@ -97,6 +97,13 @@ pixels), `tapText` (`{ "text": "…", "exact": true }` to skip near matches), `t
   capturing; both are restored after. `reset` wipes the app's data before each
   version so both start the same; `locale` sets the app's language.
 - Find what to tap with `adb exec-out uiautomator dump /dev/tty`.
+- `ignore` (top level, per flow or per step): what changes on its own and must not
+  count as a change: `{ "match": "HDG-DC-\\w+" }` (regex on what is on screen),
+  `{ "text": "hace 5 min" }`, `{ "id": "order_count" }`, `{ "box": [0, 0.9, 1, 1] }`
+  (fractions), `"keyboard"`. The reviewer still sees the real screenshot; only the
+  diff skips those areas.
+- `device.screenshot: "maestro"` when screencap comes out black (apps with a secure
+  surface). Slower, needs Maestro installed.
 
 ### iOS simulator (simctl)
 

@@ -44,9 +44,10 @@ async function decode(buf: Buffer, width?: number, height?: number): Promise<Raw
 }
 
 /** Zones that changed between two screenshots (same engine as the browser). */
-export async function diffImages(before: Buffer, after: Buffer): Promise<{ pct: number; zones: Zone[]; note?: string; w: number; h: number }> {
+export async function diffImages(before: Buffer, after: Buffer, ignore: Zone[] = []): Promise<{ pct: number; zones: Zone[]; note?: string; w: number; h: number }> {
   const [ma, mb] = await Promise.all([sharp(before).metadata(), sharp(after).metadata()]);
   const wa = ma.width ?? 0, ha = ma.height ?? 0, wb = mb.width ?? 0, hb = mb.height ?? 0;
+  if (ignore.length) [before, after] = await Promise.all([blank(before, wa, ha, ignore), blank(after, wb, hb, ignore)]);
   let res: { pct: number; boxes: Zone[]; note?: string } | null = null;
   if (wa === wb) {
     const k = wa * Math.max(ha, hb) > 8e6 ? 2 : 1;
@@ -62,7 +63,14 @@ export async function diffImages(before: Buffer, after: Buffer): Promise<{ pct: 
     const [A, B] = await Promise.all([decode(before, W, H), decode(after, W, H)]);
     res = { ...plainDiff(A.data, B.data, W, H, Hb), note: sizeNote(wa, ha, wb, hb) };
   }
-  return { pct: res.pct, zones: res.boxes.filter((z) => !inStatusBar(z, wb, hb)), note: res.note, w: wb, h: hb };
+  const inside = (z: Zone) => ignore.some((m) => z.x >= m.x - 0.01 && z.y >= m.y - 0.01 && z.x + z.w <= m.x + m.w + 0.01 && z.y + z.h <= m.y + m.h + 0.01);
+  return { pct: res.pct, zones: res.boxes.filter((z) => !inStatusBar(z, wb, hb) && !inside(z)), note: res.note, w: wb, h: hb };
+}
+
+/** Paints the ignored areas flat grey, the same in both images, so they never count as a change. */
+export async function blank(buf: Buffer, w: number, h: number, boxes: Zone[]) {
+  const rects = boxes.map((b) => `<rect x="${Math.round(b.x * w)}" y="${Math.round(b.y * h)}" width="${Math.round(b.w * w)}" height="${Math.round(b.h * h)}" fill="#d4d4d8"/>`).join("");
+  return sharp(buf).composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${rects}</svg>`), top: 0, left: 0 }]).png().toBuffer();
 }
 
 const ACCENT = "#ea580c";
@@ -136,7 +144,8 @@ export async function computeDiff(revisionId: string): Promise<RevisionDiff | nu
     try {
       const [a, b] = await Promise.all([bytes(p.before.pathname), bytes(p.after.pathname)]);
       if (!a || !b) throw new Error("missing file");
-      const d = await diffImages(a, b);
+      const ignore = [...(p.before.ignore ?? []), ...(p.after.ignore ?? [])];
+      const d = await diffImages(a, b, ignore);
       const s: ScreenDiff = { ...base, status: d.zones.length ? "changed" : "same", zones: d.zones, pct: Math.round(d.pct * 100) / 100, ...(d.note ? { note: d.note } : {}) };
       if (d.zones.length) {
         const img = await markedImage(a, b, d.zones, [ag.label, `v${rev.number}`]);

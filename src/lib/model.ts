@@ -154,6 +154,8 @@ export interface Asset {
   height?: number;
   origin: "playwright" | "manual" | "external";
   caption?: string;
+  /** Areas that change on their own (dates, counters, generated codes): the diff skips them. */
+  ignore?: Zone[];
 }
 
 export interface Step {

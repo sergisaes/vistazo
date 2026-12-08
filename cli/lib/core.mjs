@@ -388,7 +388,8 @@ export async function publish(api, project, { title, summary, liveUrl, previews,
       for (const s of f.steps) {
         const assets = [...(s.assets || [])];
         for (const file of s.files || []) {
-          assets.push(await upload(api, project, file, origin));
+          const a = await upload(api, project, file, origin);
+          assets.push(a.kind === "image" && s.ignore?.length ? { ...a, ignore: s.ignore } : a);
           log(`  ⬆ ${path.basename(file)}`);
         }
         steps.push({ key: s.key, title: s.title, notes: s.notes, url: s.url, assets });
@@ -420,7 +421,7 @@ export async function publishBaseline(api, project, { branch, flows, origin = "p
     const steps = [];
     for (const s of f.steps) {
       const assets = [];
-      for (const file of s.files || []) if (typeOf(file).startsWith("image/")) assets.push(await upload(api, project, file, origin));
+      for (const file of s.files || []) if (typeOf(file).startsWith("image/")) assets.push({ ...(await upload(api, project, file, origin)), ...(s.ignore?.length ? { ignore: s.ignore } : {}) });
       if (assets.length) steps.push({ key: s.key, title: s.title, assets });
       log(`  ⬆ ${f.key}/${s.key}`);
     }
