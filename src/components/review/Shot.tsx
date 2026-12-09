@@ -29,8 +29,8 @@ export function Frame({ portrait, children, className = "", clip = true, mini = 
 }
 
 /** Small framed screenshot for strips and lists. */
-export function Thumb({ asset, portrait, className = "", mini = false }: { asset?: Pick<Asset, "pathname">; portrait: boolean; className?: string; mini?: boolean }) {
-  const size = mini ? (portrait ? "h-[66px] w-[30px]" : "h-10 w-16") : portrait ? "h-36 w-[66px]" : "h-[86px] w-36";
+export function Thumb({ asset, portrait, className = "", mini = false, small = false }: { asset?: Pick<Asset, "pathname">; portrait: boolean; className?: string; mini?: boolean; small?: boolean }) {
+  const size = mini ? (portrait ? "h-[66px] w-[30px]" : "h-10 w-16") : small ? (portrait ? "h-28 w-[52px]" : "h-[68px] w-28") : portrait ? "h-36 w-[66px]" : "h-[86px] w-36";
   return (
     <Frame portrait={portrait} className={className} mini={mini}>
       {asset ? (

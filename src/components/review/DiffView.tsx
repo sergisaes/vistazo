@@ -1,15 +1,39 @@
 "use client";
-import { ArrowsLeftRight, CaretLeft, CaretRight, Columns, DownloadSimple, Scan, SelectionAll, StackSimple } from "@phosphor-icons/react";
+import {
+  ArrowRight,
+  ArrowsLeftRight,
+  CaretLeft,
+  CaretRight,
+  Columns,
+  DownloadSimple,
+  Scan,
+  SelectionAll,
+  StackSimple,
+} from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { api, fileUrl } from "@/lib/client";
 import type { Asset, Revision } from "@/lib/model";
-import { isPortrait, rk, serverResults, statusOf, useComparisons, useStablePairs, type Box, type Pair, type Result, type Shots } from "./compare";
+import {
+  isPortrait,
+  rk,
+  serverResults,
+  statusOf,
+  useComparisons,
+  useStablePairs,
+  type Box,
+  type Pair,
+  type Result,
+  type Shots,
+} from "./compare";
 import Pins from "./Pins";
 import { ChangeBadge, Frame, Thumb } from "./Shot";
 import type { Ctx } from "./types";
 
 /** What the current version is compared with. */
-type Base = { kind: "version"; id: string; number: number } | { kind: "baseline" } | { kind: "branch" };
+type Base =
+  | { kind: "version"; id: string; number: number }
+  | { kind: "baseline" }
+  | { kind: "branch" };
 type BaselineData = { baseline: Shots; reviews: number; closedReviews: number };
 
 /**
@@ -25,7 +49,10 @@ export default function DiffView({
   canBaseline,
   mobileApp,
   initial,
+  lead,
 }: {
+  /** Shown first on the top row (the view switcher), so the comparison fits in one line. */
+  lead?: React.ReactNode;
   ctx: Ctx;
   prev: Revision | null;
   cur: Revision;
@@ -35,10 +62,22 @@ export default function DiffView({
   mobileApp: boolean;
   initial?: string | null;
 }) {
-  const earlier = versions.filter((v) => v.number < cur.number).sort((a, b) => b.number - a.number);
+  const earlier = versions
+    .filter((v) => v.number < cur.number)
+    .sort((a, b) => b.number - a.number);
   const branch = cur.base?.flows.length ? cur.base : null;
-  const [base, setBase] = useState<Base | null>(branch ? { kind: "branch" } : prev ? { kind: "version", id: prev.id, number: prev.number } : canBaseline ? { kind: "baseline" } : null);
-  const [loaded, setLoaded] = useState<Record<string, Revision>>(prev ? { [prev.id]: prev } : {});
+  const [base, setBase] = useState<Base | null>(
+    branch
+      ? { kind: "branch" }
+      : prev
+        ? { kind: "version", id: prev.id, number: prev.number }
+        : canBaseline
+          ? { kind: "baseline" }
+          : null,
+  );
+  const [loaded, setLoaded] = useState<Record<string, Revision>>(
+    prev ? { [prev.id]: prev } : {},
+  );
   const [baseline, setBaseline] = useState<BaselineData | null>(null);
   const [error, setError] = useState("");
 
@@ -48,7 +87,9 @@ export default function DiffView({
     let alive = true;
     if (baseId && !loaded[baseId])
       api<{ revision: Revision }>(`/api/revisions/${baseId}`)
-        .then((r) => alive && setLoaded((x) => ({ ...x, [baseId]: r.revision })))
+        .then(
+          (r) => alive && setLoaded((x) => ({ ...x, [baseId]: r.revision })),
+        )
         .catch((e) => alive && setError(e.message));
     if (needBaseline && !baseline)
       api<BaselineData>(`/api/reviews/${reviewId}/baseline?revision=${cur.id}`)
@@ -59,21 +100,42 @@ export default function DiffView({
     };
   }, [baseId, needBaseline, loaded, baseline, reviewId, cur.id]);
 
-  const from: Shots | null = base?.kind === "branch" ? branch : base?.kind === "baseline" ? (baseline?.baseline ?? null) : baseId ? (loaded[baseId] ?? null) : null;
-  const fromLabel = base?.kind === "branch" ? branch!.label : base?.kind === "baseline" ? "Before" : base ? `v${base.number}` : "";
+  const from: Shots | null =
+    base?.kind === "branch"
+      ? branch
+      : base?.kind === "baseline"
+        ? (baseline?.baseline ?? null)
+        : baseId
+          ? (loaded[baseId] ?? null)
+          : null;
+  const fromLabel =
+    base?.kind === "branch"
+      ? branch!.label
+      : base?.kind === "baseline"
+        ? "Before"
+        : base
+          ? `v${base.number}`
+          : "";
   const ps = useStablePairs(from, cur, base?.kind !== "baseline");
   const known = useMemo(() => serverResults(cur), [cur]);
   const results = useComparisons(ps, known);
   const [picked, setPicked] = useState<string | null>(initial ?? null);
 
   // Default selection: the first screen that changed (or the first one).
-  const firstChanged = ps.find((p) => ["changed", "new", "gone"].includes(statusOf(p, results)));
+  const firstChanged = ps.find((p) =>
+    ["changed", "new", "gone"].includes(statusOf(p, results)),
+  );
   const sel = ps.find((p) => p.key === picked) ?? firstChanged ?? ps[0];
   const idx = sel ? ps.indexOf(sel) : -1;
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest("input, textarea, select, [contenteditable]")) return;
+      if (
+        (e.target as HTMLElement)?.closest(
+          "input, textarea, select, [contenteditable]",
+        )
+      )
+        return;
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const next = ps[idx + (e.key === "ArrowRight" ? 1 : -1)];
       if (next) {
@@ -88,7 +150,9 @@ export default function DiffView({
   const options: [string, string][] = [
     ...(branch ? [["branch", branch.label] as [string, string]] : []),
     ...earlier.map((v) => [v.id, `v${v.number}`] as [string, string]),
-    ...(canBaseline && !branch ? [["baseline", "Before this review"] as [string, string]] : []),
+    ...(canBaseline && !branch
+      ? [["baseline", "Before this review"] as [string, string]]
+      : []),
   ];
   const current = base?.kind === "version" ? base.id : (base?.kind ?? "");
   const choose = (v: string) => {
@@ -105,31 +169,58 @@ export default function DiffView({
     if (s in counts) counts[s as keyof typeof counts]++;
   }
 
-  if (!base) return <Empty>Nothing to compare yet.</Empty>;
+  if (!base)
+    return (
+      <div className="grid gap-4">
+        {lead}
+        <Empty>Nothing to compare yet.</Empty>
+      </div>
+    );
+  const changedScreens = counts.changed + counts.new + counts.gone;
+  // What is compared with what, in words anyone gets: before → after.
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-3">
-      {options.length > 1 ? (
-        <div className="segmented max-w-full overflow-x-auto" role="radiogroup" aria-label="Compare with">
-          {options.map(([v, l]) => (
-            <button key={v} role="radio" aria-checked={current === v} onClick={() => choose(v)}>
-              {l}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {options.length <= 1 && (
-        <span className="inline-flex items-center gap-2 text-sm text-muted" aria-label={`${fromLabel} compared with v${cur.number}`}>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      {lead}
+      <div
+        className="flex items-center gap-2 text-sm"
+        aria-label={`${fromLabel} compared with v${cur.number}`}
+      >
+        <span className="text-muted">Before</span>
+        {options.length > 1 ? (
+          <select
+            value={current}
+            onChange={(e) => choose(e.target.value)}
+            aria-label="Compare with"
+            className="h-8 rounded-lg border border-line bg-card px-2 font-mono text-sm text-ink"
+          >
+            {options.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        ) : (
           <span className="chip bg-sunken font-mono text-ink">{fromLabel}</span>
-          <ArrowsLeftRight size={14} aria-hidden />
-          <span className="chip bg-accent-soft font-mono text-ink">v{cur.number}</span>
+        )}
+        <ArrowRight size={16} className="text-muted" aria-hidden />
+        <span className="text-muted">After</span>
+        <span className="chip bg-accent-soft font-mono text-ink">
+          v{cur.number}
         </span>
-      )}
+      </div>
       {ps.length > 0 && (
-        <span className="ml-auto flex flex-wrap items-center gap-4 text-sm" aria-label="Summary">
-          {counts.changed > 0 && <Count status="changed" n={counts.changed} label="changed" />}
+        <span
+          className="flex flex-wrap items-center gap-4 text-sm"
+          aria-label="Summary"
+        >
+          <span>
+            <b className="font-semibold tabular-nums">{changedScreens}</b>{" "}
+            <span className="text-muted">of {ps.length} screens changed</span>
+          </span>
           {counts.new > 0 && <Count status="new" n={counts.new} label="new" />}
-          {counts.gone > 0 && <Count status="gone" n={counts.gone} label="removed" />}
-          {counts.same > 0 && <Count status="same" n={counts.same} label="same" />}
+          {counts.gone > 0 && (
+            <Count status="gone" n={counts.gone} label="removed" />
+          )}
         </span>
       )}
     </div>
@@ -153,59 +244,122 @@ export default function DiffView({
     return (
       <div className="grid gap-4">
         {toolbar}
-        <Empty>{base.kind === "baseline" ? (baseline?.closedReviews ? "No closed review has these screens yet." : "No closed reviews yet.") : `No screenshots to compare with ${fromLabel}.`}</Empty>
+        <Empty>
+          {base.kind === "baseline"
+            ? baseline?.closedReviews
+              ? "No closed review has these screens yet."
+              : "No closed reviews yet."
+            : `No screenshots to compare with ${fromLabel}.`}
+        </Empty>
       </div>
     );
 
   const portraitOf = (p: Pair) => isPortrait(p.after ?? p.before, mobileApp);
+  const screenNav = sel ? (
+    <div className="flex min-w-0 items-center gap-2">
+      <button
+        className="btn btn-sm btn-quiet px-2"
+        onClick={() => idx > 0 && setPicked(ps[idx - 1].key)}
+        disabled={idx <= 0}
+        aria-label="Previous screen"
+      >
+        <CaretLeft size={16} />
+      </button>
+      <span className="text-sm tabular-nums text-muted">
+        {idx + 1}/{ps.length}
+      </span>
+      <button
+        className="btn btn-sm btn-quiet px-2"
+        onClick={() => idx < ps.length - 1 && setPicked(ps[idx + 1].key)}
+        disabled={idx >= ps.length - 1}
+        aria-label="Next screen"
+      >
+        <CaretRight size={16} />
+      </button>
+      <h3 className="min-w-0 truncate font-medium">{sel.step}</h3>
+    </div>
+  ) : null;
   const result = sel ? results[rk(sel)] : undefined;
+  // Screens grouped by flow, in the order they were walked.
+  const groups: { key: string; flow: string; items: Pair[] }[] = [];
+  for (const p of ps) {
+    const fk = p.key.split("/")[0];
+    const g = groups.at(-1);
+    if (g && g.key === fk) g.items.push(p);
+    else groups.push({ key: fk, flow: p.flow, items: [p] });
+  }
 
   return (
     <div className="grid gap-5">
       {toolbar}
-      <div className="grid min-w-0 gap-5 lg:grid-cols-[auto_minmax(0,1fr)]">
-        <ol
-          className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2 pt-2 lg:sticky lg:top-[4.5rem] lg:mx-0 lg:max-h-[calc(100dvh-6rem)] lg:w-[200px] lg:flex-wrap lg:content-start lg:self-start lg:overflow-y-auto lg:overflow-x-visible lg:pb-1"
-          aria-label="Screens"
-        >
-          {ps.map((p) => {
-            const s = statusOf(p, results);
-            const r = results[rk(p)];
-            const active = p === sel;
-            return (
-              <li key={p.key} className="shrink-0">
-                <button
-                  onClick={() => setPicked(p.key)}
-                  aria-current={active ? "true" : undefined}
-                  aria-label={`${p.step}: ${s}`}
-                  title={p.step}
-                  className={`relative block rounded-[26px] p-1.5 transition ${active ? "bg-accent-soft ring-2 ring-accent" : "hover:bg-ink/5"} ${s === "same" && !active ? "opacity-50 hover:opacity-100" : ""}`}
-                >
-                  <Thumb asset={p.after ?? p.before} portrait={portraitOf(p)} />
-                  <ChangeBadge status={s} zones={r && !("error" in r) ? r.boxes.length : 0} className="absolute -right-0.5 -top-0.5" />
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+      <nav
+        aria-label="Screens, in flow order"
+        className="-mx-4 overflow-x-auto px-4"
+      >
+        <div className="flex items-start gap-8 pb-1">
+          {groups.map((g) => (
+            <div key={g.key} className="shrink-0">
+              <div className="mb-1.5 px-1.5 text-xs font-medium text-muted">
+                {g.flow}
+              </div>
+              <ol className="flex items-start">
+                {g.items.map((p, j) => {
+                  const s = statusOf(p, results);
+                  const r = results[rk(p)];
+                  const active = p === sel;
+                  return (
+                    <li key={p.key} className="flex items-start">
+                      {j > 0 && (
+                        <CaretRight
+                          size={14}
+                          className="mt-14 shrink-0 text-muted/50"
+                          aria-hidden
+                        />
+                      )}
+                      <button
+                        onClick={() => setPicked(p.key)}
+                        aria-current={active ? "true" : undefined}
+                        aria-label={`${ps.indexOf(p) + 1}. ${p.step}: ${s}`}
+                        title={p.step}
+                        className={`flex min-w-[80px] max-w-[136px] flex-col items-center gap-1.5 rounded-2xl p-1.5 transition ${active ? "bg-accent-soft ring-2 ring-accent" : "hover:bg-ink/5"} ${s === "same" && !active ? "opacity-45 hover:opacity-100" : ""}`}
+                      >
+                        <span className="relative">
+                          <Thumb
+                            asset={p.after ?? p.before}
+                            portrait={portraitOf(p)}
+                            small
+                          />
+                          <ChangeBadge
+                            status={s}
+                            zones={r && !("error" in r) ? r.boxes.length : 0}
+                            className="absolute -right-2 -top-2"
+                          />
+                        </span>
+                        <span
+                          className={`w-full truncate text-center text-xs ${active ? "font-medium text-ink" : "text-muted"}`}
+                        >
+                          <span className="tabular-nums">
+                            {ps.indexOf(p) + 1}
+                          </span>{" "}
+                          {p.step}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          ))}
+        </div>
+      </nav>
 
+      <div className="min-w-0">
         {sel && (
           <section aria-label={`${sel.flow}, ${sel.step}`} className="min-w-0">
-            <div className="mb-3 flex items-center gap-2">
-              <button className="btn btn-sm btn-quiet px-2" onClick={() => idx > 0 && setPicked(ps[idx - 1].key)} disabled={idx <= 0} aria-label="Previous screen">
-                <CaretLeft size={16} />
-              </button>
-              <span className="text-sm tabular-nums text-muted">
-                {idx + 1}/{ps.length}
-              </span>
-              <button className="btn btn-sm btn-quiet px-2" onClick={() => idx < ps.length - 1 && setPicked(ps[idx + 1].key)} disabled={idx >= ps.length - 1} aria-label="Next screen">
-                <CaretRight size={16} />
-              </button>
-              <h3 className="min-w-0 truncate font-medium">{sel.step}</h3>
-            </div>
             {sel.before && sel.after ? (
               <ImageDiff
                 key={rk(sel)}
+                head={screenNav}
                 ctx={ctx}
                 pair={sel}
                 before={sel.before}
@@ -214,12 +368,24 @@ export default function DiffView({
                 from={fromLabel}
                 to={`v${cur.number}`}
                 portrait={portraitOf(sel)}
-                marked={cur.diff?.screens.find((x) => x.key === sel.key && x.before === sel.before?.pathname)?.marked}
+                marked={
+                  cur.diff?.screens.find(
+                    (x) =>
+                      x.key === sel.key && x.before === sel.before?.pathname,
+                  )?.marked
+                }
               />
             ) : (
               <Single
+                head={screenNav}
                 asset={(sel.after ?? sel.before)!}
-                label={sel.after ? (base.kind === "version" ? `New in v${cur.number}` : `Not in ${fromLabel}`) : `Gone in v${cur.number}`}
+                label={
+                  sel.after
+                    ? base.kind === "version"
+                      ? `New in v${cur.number}`
+                      : `Not in ${fromLabel}`
+                    : `Gone in v${cur.number}`
+                }
                 portrait={portraitOf(sel)}
               />
             )}
@@ -237,7 +403,15 @@ const DOT = {
   same: "border border-muted",
 };
 
-function Count({ status, n, label }: { status: "changed" | "new" | "gone" | "same"; n: number; label: string }) {
+function Count({
+  status,
+  n,
+  label,
+}: {
+  status: "changed" | "new" | "gone" | "same";
+  n: number;
+  label: string;
+}) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${DOT[status]}`} />
@@ -247,22 +421,56 @@ function Count({ status, n, label }: { status: "changed" | "new" | "gone" | "sam
   );
 }
 
-function Empty({ children, tone }: { children: React.ReactNode; tone?: "bad" }) {
-  return <p className={`rounded-xl border border-dashed border-line px-6 py-10 text-center ${tone ? "text-bad" : "text-muted"}`}>{children}</p>;
+function Empty({
+  children,
+  tone,
+}: {
+  children: React.ReactNode;
+  tone?: "bad";
+}) {
+  return (
+    <p
+      className={`rounded-xl border border-dashed border-line px-6 py-10 text-center ${tone ? "text-bad" : "text-muted"}`}
+    >
+      {children}
+    </p>
+  );
 }
 
 /** Image sized to its shape: phones by height (they fit the screen), windows by width. */
-const imgCls = (portrait: boolean) => (portrait ? "block h-auto max-h-[calc(100dvh-12rem)] w-auto max-w-full" : "block h-auto w-full");
+const imgCls = (portrait: boolean) =>
+  portrait
+    ? "block h-auto max-h-[calc(100dvh-12rem)] w-auto max-w-full"
+    : "block h-auto w-full";
 
-function Single({ asset, label, portrait }: { asset: Asset; label: string; portrait: boolean }) {
+function Single({
+  asset,
+  label,
+  portrait,
+  head,
+}: {
+  asset: Asset;
+  label: string;
+  portrait: boolean;
+  head?: React.ReactNode;
+}) {
   return (
-    <figure className={`flex flex-col gap-2 ${portrait ? "items-center" : "max-w-5xl"}`}>
-      <figcaption className="chip bg-sunken text-ink">{label}</figcaption>
-      <Frame portrait={portrait}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={fileUrl(asset.pathname)} alt={label} className={imgCls(portrait)} />
-      </Frame>
-    </figure>
+    <>
+      {head && <div className="mb-4">{head}</div>}
+      <figure
+        className={`flex flex-col gap-2 ${portrait ? "items-center" : "max-w-5xl"}`}
+      >
+        <figcaption className="chip bg-sunken text-ink">{label}</figcaption>
+        <Frame portrait={portrait}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={fileUrl(asset.pathname)}
+            alt={label}
+            className={imgCls(portrait)}
+          />
+        </Frame>
+      </figure>
+    </>
   );
 }
 
@@ -282,7 +490,9 @@ function Zones({ boxes, cls = "" }: { boxes: Box[]; cls?: string }) {
         } as React.CSSProperties
       }
     >
-      <span className="absolute -left-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-accent px-1 text-[11px] font-bold text-on-accent">{i + 1}</span>
+      <span className="absolute bottom-full left-[-2px] mb-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-accent px-1 text-[11px] font-bold text-on-accent">
+        {i + 1}
+      </span>
     </span>
   ));
 }
@@ -297,7 +507,13 @@ const MODES: [Mode, string, React.ReactNode][] = [
 ];
 
 function Tag({ children, now }: { children: React.ReactNode; now?: boolean }) {
-  return <span className={`chip font-mono text-ink ${now ? "bg-accent-soft" : "bg-sunken"}`}>{children}</span>;
+  return (
+    <span
+      className={`chip font-mono text-ink ${now ? "bg-accent-soft" : "bg-sunken"}`}
+    >
+      {children}
+    </span>
+  );
 }
 
 function ImageDiff({
@@ -310,7 +526,9 @@ function ImageDiff({
   to,
   portrait,
   marked,
+  head,
 }: {
+  head?: React.ReactNode;
   ctx: Ctx;
   pair: Pair;
   before: Asset;
@@ -329,14 +547,26 @@ function ImageDiff({
   const [blend, setBlend] = useState(false);
   const [run, setRun] = useState(0); // bumps to replay the scanner
   const boxes = result && !("error" in result) ? result.boxes : [];
-  const note = result && !("error" in result) ? result.note : result && "error" in result ? result.error : undefined;
+  const note =
+    result && !("error" in result)
+      ? result.note
+      : result && "error" in result
+        ? result.error
+        : undefined;
   const img = imgCls(portrait);
-  const stage = portrait ? "flex flex-col items-center gap-3" : "flex max-w-5xl flex-col gap-3";
+  const stage = portrait
+    ? "flex flex-col items-center gap-3"
+    : "flex max-w-5xl flex-col gap-3";
 
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="segmented max-w-full overflow-x-auto" role="tablist" aria-label="How to compare">
+        {head}
+        <div
+          className="segmented max-w-full overflow-x-auto"
+          role="tablist"
+          aria-label="How to compare"
+        >
           {MODES.map(([k, l, icon]) => (
             <button
               key={k}
@@ -355,7 +585,12 @@ function ImageDiff({
         </div>
         {note && <span className="text-xs text-muted">{note}</span>}
         {marked && (
-          <a href={fileUrl(marked)} download className="btn btn-sm btn-quiet ml-auto" title="Before and after with the changes marked (PNG)">
+          <a
+            href={fileUrl(marked)}
+            download
+            className="btn btn-sm btn-quiet ml-auto"
+            title="Before and after with the changes marked (PNG)"
+          >
             <DownloadSimple size={16} aria-hidden />
             <span className="max-sm:sr-only">PNG</span>
           </a>
@@ -363,16 +598,38 @@ function ImageDiff({
       </div>
 
       {mode === "side" && (
-        <div className={portrait ? "flex flex-wrap items-start justify-center gap-6 lg:gap-10" : "grid gap-4 lg:grid-cols-2"}>
+        <div
+          className={
+            portrait
+              ? "flex flex-wrap items-start justify-center gap-6 lg:gap-10"
+              : "grid gap-4 lg:grid-cols-2"
+          }
+        >
           {[before, after].map((x, i) => (
-            <figure key={x.id} className={`flex flex-col gap-2 ${portrait ? "items-center" : ""}`}>
+            <figure
+              key={x.id}
+              className={`flex flex-col gap-2 ${portrait ? "items-center" : ""}`}
+            >
               <figcaption>
                 <Tag now={i === 1}>{i ? to : from}</Tag>
               </figcaption>
               <Frame portrait={portrait} clip={i === 0}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={fileUrl(x.pathname)} alt={`Screenshot of ${i ? to : from}`} className={`${img} ${i ? round : ""}`} />
-                {i === 1 && <Pins ctx={ctx} asset={after} flowKey={flowKey} stepKey={stepKey} zones={boxes} rounded={round} />}
+                <img
+                  src={fileUrl(x.pathname)}
+                  alt={`Screenshot of ${i ? to : from}`}
+                  className={`${img} ${i ? round : ""}`}
+                />
+                {i === 1 && (
+                  <Pins
+                    ctx={ctx}
+                    asset={after}
+                    flowKey={flowKey}
+                    stepKey={stepKey}
+                    zones={boxes}
+                    rounded={round}
+                  />
+                )}
               </Frame>
             </figure>
           ))}
@@ -382,8 +639,19 @@ function ImageDiff({
         <div className={stage}>
           <Frame portrait={portrait} clip={false}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to} with the changed zones marked`} className={`${img} ${round}`} />
-            <Pins ctx={ctx} asset={after} flowKey={flowKey} stepKey={stepKey} zones={boxes} rounded={round} />
+            <img
+              src={fileUrl(after.pathname)}
+              alt={`Screenshot of ${to} with the changed zones marked`}
+              className={`${img} ${round}`}
+            />
+            <Pins
+              ctx={ctx}
+              asset={after}
+              flowKey={flowKey}
+              stepKey={stepKey}
+              zones={boxes}
+              rounded={round}
+            />
           </Frame>
         </div>
       )}
@@ -392,13 +660,24 @@ function ImageDiff({
           {/* Keyed by run: changing it restarts the CSS animation (see .scanner-run in globals.css). */}
           <Frame portrait={portrait} key={run} className="scanner-run">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(before.pathname)} alt={`Screenshot of ${from}`} className={img} />
+            <img
+              src={fileUrl(before.pathname)}
+              alt={`Screenshot of ${from}`}
+              className={img}
+            />
             <div className="scanner-now absolute inset-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to}`} className="block h-full w-full object-cover object-top" />
+              <img
+                src={fileUrl(after.pathname)}
+                alt={`Screenshot of ${to}`}
+                className="block h-full w-full object-cover object-top"
+              />
               <Zones boxes={boxes} cls="scanner-zone" />
             </div>
-            <span aria-hidden className="scanner-beam absolute inset-x-0 h-0.5 bg-accent shadow-[0_0_14px_3px_var(--accent)]" />
+            <span
+              aria-hidden
+              className="scanner-beam absolute inset-x-0 h-0.5 bg-accent shadow-[0_0_14px_3px_var(--accent)]"
+            />
           </Frame>
         </div>
       )}
@@ -406,13 +685,21 @@ function ImageDiff({
         <div className={stage}>
           <Frame portrait={portrait}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(before.pathname)} alt={`Screenshot of ${from}`} className={img} />
+            <img
+              src={fileUrl(before.pathname)}
+              alt={`Screenshot of ${from}`}
+              className={img}
+            />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={fileUrl(after.pathname)}
               alt={`Screenshot of ${to} on top`}
               className="absolute inset-0 block h-full w-full object-cover object-top"
-              style={blend ? { mixBlendMode: "difference" } : { opacity: opacity / 100 }}
+              style={
+                blend
+                  ? { mixBlendMode: "difference" }
+                  : { opacity: opacity / 100 }
+              }
             />
           </Frame>
           <div className="flex w-full max-w-md items-center gap-3 text-sm">
@@ -428,8 +715,16 @@ function ImageDiff({
               aria-label={`Opacity of ${to} over ${from}`}
             />
             <Tag now>{to}</Tag>
-            <label className="ml-2 inline-flex cursor-pointer items-center gap-1.5 text-muted" title="Black = identical">
-              <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={blend} onChange={(e) => setBlend(e.target.checked)} />
+            <label
+              className="ml-2 inline-flex cursor-pointer items-center gap-1.5 text-muted"
+              title="Black = identical"
+            >
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[var(--accent)]"
+                checked={blend}
+                onChange={(e) => setBlend(e.target.checked)}
+              />
               Diff
             </label>
           </div>
@@ -439,12 +734,27 @@ function ImageDiff({
         <div className={stage}>
           <Frame portrait={portrait}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to}`} className={img} />
-            <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - cut}% 0 0)` }}>
+            <img
+              src={fileUrl(after.pathname)}
+              alt={`Screenshot of ${to}`}
+              className={img}
+            />
+            <div
+              className="absolute inset-0 overflow-hidden"
+              style={{ clipPath: `inset(0 ${100 - cut}% 0 0)` }}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fileUrl(before.pathname)} alt="" className="block h-full w-full bg-white object-cover object-top" />
+              <img
+                src={fileUrl(before.pathname)}
+                alt=""
+                className="block h-full w-full bg-white object-cover object-top"
+              />
             </div>
-            <div aria-hidden className="absolute inset-y-0 w-0.5 bg-accent" style={{ left: `${cut}%` }} />
+            <div
+              aria-hidden
+              className="absolute inset-y-0 w-0.5 bg-accent"
+              style={{ left: `${cut}%` }}
+            />
           </Frame>
           <div className="flex w-full max-w-md items-center gap-3">
             <Tag>{from}</Tag>

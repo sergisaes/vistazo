@@ -16,10 +16,11 @@ import { latestVerdicts, nextStep, stageLabel, stageOf, type Action } from "@/li
 import type { Anchor, Comment } from "@/lib/model";
 
 type Dialog = "feedback" | "share" | "edit" | "finish" | null;
-type Tab = { tab: "overview" | "review" | "versions"; view: View; panel: Panel | null; flow: string | null };
+type Tab = { tab: "overview" | "review" | "versions"; view: View; panel: Panel | null; flow: string | null; auto?: boolean };
 
 function readTab(): Tab {
-  const base: Tab = { tab: "overview", view: "screens", panel: null, flow: null };
+  // No tab in the link: open where the review starts (what changed, if anything can be compared).
+  const base: Tab = { tab: "overview", view: "screens", panel: null, flow: null, auto: true };
   if (typeof location === "undefined") return base;
   const q = new URLSearchParams(location.search);
   // Old Spanish links (?revisar=capturas|vivo|cambios, ?versiones, flujo) still work.
@@ -34,7 +35,7 @@ function readTab(): Tab {
       panel: panel === "kit" || panel === "test" || panel === "comments" ? panel : null,
       flow: q.get("flow") ?? q.get("flujo"),
     };
-  if (q.has("versions") || q.has("versiones")) return { ...base, tab: "versions" };
+  if (q.has("versions") || q.has("versiones")) return { ...base, tab: "versions", auto: false };
   return base;
 }
 
@@ -77,7 +78,7 @@ export default function ReviewPage() {
     }
     if (t.tab === "versions") u.searchParams.set("versions", "");
     history.pushState(null, "", u.toString().replace("versions=", "versions"));
-    setTab(t);
+    setTab({ ...t, auto: false });
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -119,6 +120,10 @@ export default function ReviewPage() {
     );
 
   const { revision: r, review: rv, project: p, me, latest } = data;
+  // Where reviewing starts: what changed, when there is something to compare with.
+  const comparable = !!r.base?.flows.length || !!data.previous;
+  const startView: View = comparable ? "changes" : r.flows.length ? "screens" : "live";
+  const shown: Tab = tab.auto && comparable ? { ...tab, tab: "review", view: "changes" } : tab;
   const isLatest = latest.id === r.id;
   const stageInput = { status: rv.status, version: latest.number, verdicts: latest.verdicts, openComments: latest.openComments, openHere: latest.openHere };
   const stage = stageOf(stageInput);
@@ -138,7 +143,7 @@ export default function ReviewPage() {
 
   const act = async (a: Action) => {
     setMsg("");
-    if (a === "review") go("review", { view: r.flows.length ? "screens" : "live" });
+    if (a === "review") go("review", { view: startView });
     else if (a === "diff") go("review", { view: data.previous ? "changes" : "screens" });
     else if (a === "feedback") setDialog("feedback");
     else if (a === "share") setDialog("share");
@@ -154,7 +159,7 @@ export default function ReviewPage() {
 
   // On the Review tab, the main action for a reviewer is to finish; elsewhere, the next step.
   const primary =
-    tab.tab === "review" && canFinish
+    shown.tab === "review" && canFinish
       ? { label: "Finish review", on: () => setDialog("finish"), testid: "finish" }
       : step.primary
         ? { label: step.primary.label, on: () => act(step.primary!.action), testid: "primary-action" }
@@ -170,7 +175,7 @@ export default function ReviewPage() {
       </TopBar>
 
       <header className="border-b border-line bg-card">
-        <div className={`mx-auto w-full px-4 pt-6 ${tab.tab === "review" ? "max-w-[1600px]" : "max-w-[1280px]"}`}>
+        <div className={`mx-auto w-full px-4 pt-6 ${shown.tab === "review" ? "max-w-[1600px]" : "max-w-[1280px]"}`}>
           {!isLatest && (
             <p className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-warnbg px-3 py-2 text-sm text-warn">
               You’re looking at v{r.number}. The latest is v{latest.number}.
@@ -206,7 +211,7 @@ export default function ReviewPage() {
                   {primary.label}
                 </button>
               )}
-              {tab.tab !== "review" && canFinish && step.primary?.action !== "review" && step.primary?.action !== "diff" && (
+              {shown.tab !== "review" && canFinish && step.primary?.action !== "review" && step.primary?.action !== "diff" && (
                 <button className="btn min-h-10" onClick={() => setDialog("finish")} data-testid={primary ? undefined : "finish"}>
                   Finish review
                 </button>
@@ -238,24 +243,24 @@ export default function ReviewPage() {
             </div>
           )}
           <nav className="tabs mt-5" role="tablist" aria-label="Review sections">
-            <button role="tab" aria-selected={tab.tab === "overview"} onClick={() => navigate({ ...tab, tab: "overview" })}>
+            <button role="tab" aria-selected={shown.tab === "overview"} onClick={() => navigate({ ...shown, tab: "overview" })}>
               <ChatsCircle size={17} aria-hidden /> Overview {openCount > 0 && <span className="count">{openCount}</span>}
             </button>
-            <button role="tab" aria-selected={tab.tab === "review"} onClick={() => go("review", { view: r.flows.length ? "screens" : "live" })} data-testid="tab-revisar">
+            <button role="tab" aria-selected={shown.tab === "review"} onClick={() => go("review", { view: startView })} data-testid="tab-revisar">
               <MagnifyingGlass size={17} aria-hidden /> Review {screens > 0 && <span className="count">{screens}</span>}
             </button>
-            <button role="tab" aria-selected={tab.tab === "versions"} onClick={() => navigate({ ...tab, tab: "versions" })}>
+            <button role="tab" aria-selected={shown.tab === "versions"} onClick={() => navigate({ ...shown, tab: "versions" })}>
               <Stack size={17} aria-hidden /> Versions <span className="count">{data.versions.length}</span>
             </button>
           </nav>
         </div>
       </header>
 
-      {tab.tab === "review" ? (
-        <Workspace ctx={ctx} view={tab.view} setView={(v) => navigate({ ...tab, view: v })} panel={tab.panel} flow={tab.flow} key={`${tab.panel}-${tab.flow}`} />
+      {shown.tab === "review" ? (
+        <Workspace ctx={ctx} view={shown.view} setView={(v) => navigate({ ...shown, view: v })} panel={shown.panel} flow={shown.flow} key={`${shown.panel}-${shown.flow}`} />
       ) : (
         <main className="mx-auto w-full max-w-[1280px] px-4 pb-16 pt-6">
-          {tab.tab === "overview" ? (
+          {shown.tab === "overview" ? (
             <Overview
               ctx={ctx}
               go={go}
@@ -281,7 +286,7 @@ export default function ReviewPage() {
         onDone={async () => {
           setDialog(null);
           await load();
-          navigate({ ...tab, tab: "overview" });
+          navigate({ ...shown, tab: "overview" });
         }}
       />
     </>
