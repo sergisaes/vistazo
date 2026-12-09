@@ -3,14 +3,14 @@
 // branch, or "before this review"). Used by the Changes view and the review's overview.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fileUrl } from "@/lib/client";
-import type { Asset, Revision } from "@/lib/model";
+import type { Asset, Change, Revision } from "@/lib/model";
 import { pairs, type Pair, type Shots } from "@/lib/pairs";
 import { alignedDiff, inStatusBar, movedNote, plainDiff, PLAIN_W, sizeNote } from "@/lib/pixeldiff";
 
 export type { Pair, Shots };
 export { pairs };
 export type Box = { x: number; y: number; w: number; h: number }; // fractions 0..1 of the "now" image
-export type Result = { pct: number; boxes: Box[]; note?: string } | { error: string };
+export type Result = { pct: number; boxes: Box[]; note?: string; what?: Change[] } | { error: string };
 export const rk = (p: Pair) => `${p.before?.pathname}|${p.after?.pathname}`;
 
 function load(src: string) {
@@ -100,7 +100,7 @@ export function useComparisons(ps: Pair[], known?: Record<string, Result>) {
 /** What the server computed for a version, keyed like the client's pairs. */
 export function serverResults(r: Revision): Record<string, Result> {
   const out: Record<string, Result> = {};
-  for (const s of r.diff?.screens ?? []) if (s.before && s.after && s.status !== "error") out[`${s.before}|${s.after}`] = { pct: s.pct, boxes: s.zones, note: s.note };
+  for (const s of r.diff?.screens ?? []) if (s.before && s.after && s.status !== "error") out[`${s.before}|${s.after}`] = { pct: s.pct, boxes: s.zones, note: s.note, what: s.what };
   return out;
 }
 

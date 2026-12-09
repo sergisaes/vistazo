@@ -269,6 +269,8 @@ export async function captureWeb(cfg, { baseUrl, outDir, log = console.error }) 
             mask: (cfg.mask || []).map((m) => page.locator(m)),
           });
           s.files.push(f);
+          const texts = await pageTexts(page, !!step.fullPage).catch(() => []);
+          if (texts.length) s.texts = texts;
           log(`  📸 ${flow.key}/${step.key}`);
         }
         steps.push(s);
@@ -380,6 +382,32 @@ export async function reviewForBranch(api, project, branch) {
  * `review`: { id } for a specific review, or { branch, title, purpose, testData, testKit, prUrl }:
  * the version goes to the open review for that branch, or creates a new one.
  */
+/** Visible text of a page and where (fractions of the screenshot), the web side of what `texts()` reads on a phone. */
+function pageTexts(page, full) {
+  return page.evaluate((full) => {
+    const W = full ? document.documentElement.scrollWidth : innerWidth;
+    const H = full ? document.documentElement.scrollHeight : innerHeight;
+    const ox = full ? scrollX : 0, oy = full ? scrollY : 0;
+    const out = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n && out.length < 400; n = walk.nextNode()) {
+      const t = n.textContent.replace(/\s+/g, " ").trim();
+      if (!t || !n.parentElement || getComputedStyle(n.parentElement).visibility === "hidden") continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const x = (r.left + ox) / W, y = (r.top + oy) / H;
+      if (x >= 1 || y >= 1 || x + r.width / W <= 0 || y + r.height / H <= 0) continue;
+      out.push({ t: t.slice(0, 300), x: Math.max(0, x), y: Math.max(0, y), w: Math.min(1, r.width / W), h: Math.min(1, r.height / H) });
+    }
+    return out;
+  }, full);
+}
+
+/** What a capture knows about its screenshot besides the pixels: areas to skip, text on screen. */
+const extras = (s) => ({ ...(s.ignore?.length ? { ignore: s.ignore } : {}), ...(s.texts?.length ? { texts: s.texts } : {}) });
+
 export async function publish(api, project, { title, summary, liveUrl, previews, meta, flows, base, origin, review = {}, app, log = console.error }) {
   const up = async (list) => {
     const out = [];
@@ -389,7 +417,7 @@ export async function publish(api, project, { title, summary, liveUrl, previews,
         const assets = [...(s.assets || [])];
         for (const file of s.files || []) {
           const a = await upload(api, project, file, origin);
-          assets.push(a.kind === "image" && s.ignore?.length ? { ...a, ignore: s.ignore } : a);
+          assets.push(a.kind === "image" ? { ...a, ...extras(s) } : a);
           log(`  ⬆ ${path.basename(file)}`);
         }
         steps.push({ key: s.key, title: s.title, notes: s.notes, url: s.url, assets });
@@ -421,7 +449,7 @@ export async function publishBaseline(api, project, { branch, flows, origin = "p
     const steps = [];
     for (const s of f.steps) {
       const assets = [];
-      for (const file of s.files || []) if (typeOf(file).startsWith("image/")) assets.push({ ...(await upload(api, project, file, origin)), ...(s.ignore?.length ? { ignore: s.ignore } : {}) });
+      for (const file of s.files || []) if (typeOf(file).startsWith("image/")) assets.push({ ...(await upload(api, project, file, origin)), ...extras(s) });
       if (assets.length) steps.push({ key: s.key, title: s.title, assets });
       log(`  ⬆ ${f.key}/${s.key}`);
     }

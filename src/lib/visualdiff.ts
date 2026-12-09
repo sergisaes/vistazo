@@ -9,7 +9,8 @@ import { get, put } from "@vercel/blob";
 import { nanoid } from "nanoid";
 import sharp from "sharp";
 import { col } from "./db";
-import type { Revision, RevisionDiff, ScreenDiff, Zone } from "./model";
+import { changeText, explain } from "./explain";
+import type { Change, Revision, RevisionDiff, ScreenDiff, Zone } from "./model";
 import { pairs, type Shots } from "./pairs";
 import { alignedDiff, inStatusBar, movedNote, plainDiff, PLAIN_W, sizeNote } from "./pixeldiff";
 import { readLocal, uploadTarget, writeLocal } from "./storage";
@@ -76,34 +77,55 @@ export async function blank(buf: Buffer, w: number, h: number, boxes: Zone[]) {
 const ACCENT = "#ea580c";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-/** Before | after, side by side at the same height, the zones numbered on "after". */
-export async function markedImage(before: Buffer | null, after: Buffer, zones: Zone[], labels: [string, string]) {
-  const H = 1100, GAP = 40, PAD = 32, TOP = 64;
+/**
+ * Before | after, side by side at the same height. Each zone is outlined on both, its
+ * number sits in the margin (never on top of the screen), and under the pictures a
+ * line per zone says what changed, when the capture carried its text.
+ */
+export async function markedImage(before: Buffer | null, after: Buffer, zones: Zone[], labels: [string, string], what: Change[] = []) {
+  const H = 1100, GAP = 56, PAD = 32, TOP = 64;
   const fit = async (b: Buffer) => {
     const out = await sharp(b).resize({ height: H, width: 1600, fit: "inside" }).png().toBuffer({ resolveWithObject: true });
     return { buf: out.data, w: out.info.width, h: out.info.height };
   };
   const B = before ? await fit(before) : null;
   const A = await fit(after);
-  const W = PAD * 2 + (B ? B.w + GAP : 0) + A.w;
-  const total = TOP + Math.max(A.h, B?.h ?? 0) + PAD;
+  const r = 15;
+  const MARGIN = 2 * r + 24; // right of "after": the numbers
+  const LINE = 40;
+  const lines = what.length ? what.map((c, i) => ({ n: i + 1, text: changeText(c) })) : [];
+  const W = PAD * 2 + (B ? B.w + GAP : 0) + A.w + MARGIN;
+  const imgH = Math.max(A.h, B?.h ?? 0);
+  const total = TOP + imgH + PAD + (lines.length ? lines.length * LINE + 8 : 0);
   const ax = PAD + (B ? B.w + GAP : 0);
-  const r = Math.max(14, Math.round(A.w / 36));
-  // The number sits outside its zone (left of it, or above when there is no room) so it never covers what changed.
-  const badge = (x: number, y: number, w: number, n: number) => {
-    const left = x - r - 6 >= ax + r;
-    const cx = left ? x - r - 6 : Math.min(x + r, ax + A.w - r), cy = left ? y + r : Math.max(TOP + r, y - r - 6);
-    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${ACCENT}"/><text x="${cx}" y="${cy + r * 0.38}" font-size="${Math.round(r * 1.05)}" fill="#fff" text-anchor="middle">${n}</text>`;
-  };
+  // Numbers in the margin, in zone order, pushed down so they never overlap; a line joins each to its zone.
+  let lastY = -Infinity;
+  const tags = zones.map((z) => {
+    const cy = Math.max(TOP + z.y * A.h + (z.h * A.h) / 2, lastY + 2 * r + 6);
+    lastY = cy;
+    return cy;
+  });
+  const box = (left: number, w: number, h: number, z: Zone, strong: boolean) =>
+    `<rect x="${left + z.x * w}" y="${TOP + z.y * h}" width="${z.w * w}" height="${z.h * h}" rx="6" fill="${ACCENT}" fill-opacity="${strong ? 0.08 : 0.05}" stroke="${ACCENT}" stroke-width="${strong ? 4 : 3}"${strong ? "" : ' stroke-dasharray="10 6"'}/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${total}">
   <style>text{font-family:Helvetica,Arial,sans-serif;font-weight:600}</style>
   ${B ? `<text x="${PAD}" y="${TOP - 22}" font-size="22" fill="#52525b">${esc(labels[0])}</text>` : ""}
   <text x="${ax}" y="${TOP - 22}" font-size="22" fill="${ACCENT}">${esc(labels[1])}</text>
   ${zones
     .map((z, i) => {
-      const x = ax + z.x * A.w, y = TOP + z.y * A.h, w = z.w * A.w, h = z.h * A.h;
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${ACCENT}" fill-opacity="0.10" stroke="${ACCENT}" stroke-width="4"/>
-  ${badge(x, y, w, i + 1)}`;
+      const cx = ax + A.w + MARGIN / 2, cy = tags[i];
+      const ex = ax + (z.x + z.w) * A.w, ey = TOP + (z.y + z.h / 2) * A.h;
+      return `<path d="M${ex} ${ey} L${cx - r} ${cy}" stroke="${ACCENT}" stroke-width="2" stroke-opacity="0.6" fill="none"/>
+  ${B ? box(PAD, B.w, B.h, z, false) : ""}
+  ${box(ax, A.w, A.h, z, true)}
+  <circle cx="${cx}" cy="${cy}" r="${r}" fill="${ACCENT}"/><text x="${cx}" y="${cy + 6}" font-size="16" fill="#fff" text-anchor="middle">${i + 1}</text>`;
+    })
+    .join("\n  ")}
+  ${lines
+    .map((l, i) => {
+      const y = TOP + imgH + PAD + i * LINE + 18;
+      return `<circle cx="${PAD + r}" cy="${y}" r="${r}" fill="${ACCENT}"/><text x="${PAD + r}" y="${y + 6}" font-size="16" fill="#fff" text-anchor="middle">${l.n}</text>
+  <text x="${PAD + 2 * r + 12}" y="${y + 8}" font-size="22" fill="#18181b">${esc(l.text)}</text>`;
     })
     .join("\n  ")}
 </svg>`;
@@ -146,9 +168,17 @@ export async function computeDiff(revisionId: string): Promise<RevisionDiff | nu
       if (!a || !b) throw new Error("missing file");
       const ignore = [...(p.before.ignore ?? []), ...(p.after.ignore ?? [])];
       const d = await diffImages(a, b, ignore);
-      const s: ScreenDiff = { ...base, status: d.zones.length ? "changed" : "same", zones: d.zones, pct: Math.round(d.pct * 100) / 100, ...(d.note ? { note: d.note } : {}) };
-      if (d.zones.length) {
-        const img = await markedImage(a, b, d.zones, [ag.label, `v${rev.number}`]);
+      const x = explain(d.zones, p.before.texts, p.after.texts);
+      const s: ScreenDiff = {
+        ...base,
+        status: x.zones.length ? "changed" : "same",
+        zones: x.zones,
+        ...(x.what.length ? { what: x.what } : {}),
+        pct: Math.round(d.pct * 100) / 100,
+        ...(d.note ? { note: d.note } : {}),
+      };
+      if (x.zones.length) {
+        const img = await markedImage(a, b, x.zones, [ag.label, `v${rev.number}`], x.what);
         s.marked = await writeBytes(rev.projectId, `diff-${p.key}.png`, img, "image/png");
       }
       screens.push(s);

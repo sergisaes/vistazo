@@ -222,6 +222,24 @@ function android(dev = {}) {
       }
       return out.slice(0, 40);
     },
+    /** Text on screen and where (fractions): lets the diff say what changed in words. */
+    async texts() {
+      const s = await screen();
+      const seen = new Set();
+      const out = [];
+      for (const n of await nodes()) {
+        const t = (n.text || n.desc || "").replace(/\s+/g, " ").trim();
+        const [x1, y1, x2, y2] = n.box;
+        const f = { t: t.slice(0, 300), x: x1 / s.w, y: y1 / s.h, w: (x2 - x1) / s.w, h: (y2 - y1) / s.h };
+        // Containers that only carry a description cover half the screen: they say nothing about one spot.
+        if (!t || f.w * f.h > 0.2) continue;
+        const k = `${t}|${x1}|${y1}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(f);
+      }
+      return out.slice(0, 400);
+    },
     async screenshot(file) {
       // Apps with a secure surface come out black in screencap: Maestro can still see them.
       if (dev.screenshot === "maestro") return maestroShot(file, dev.serial || process.env.ANDROID_SERIAL, dev.package);
@@ -344,9 +362,11 @@ export async function captureDevice(cfg, { outDir, target = {}, log = console.er
           await sleep(step.settleMs ?? settle);
           const f = path.join(outDir, `${flow.key}__${step.key}.png`);
           const ignore = (await d.ignored?.([...(cfg.ignore || []), ...(flow.ignore || []), ...(step.ignore || [])])) || [];
+          const texts = (await d.texts?.().catch(() => [])) || [];
           await d.screenshot(f);
           s.files.push(f);
           if (ignore.length) s.ignore = ignore;
+          if (texts.length) s.texts = texts;
           log(`  📸 ${flow.key}/${step.key}`);
         }
         steps.push(s);

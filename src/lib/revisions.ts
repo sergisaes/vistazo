@@ -29,6 +29,10 @@ const assetIn = z.object({
     .array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0).max(1), h: z.number().min(0).max(1) }))
     .max(40)
     .optional(),
+  texts: z
+    .array(z.object({ t: z.string().max(300), x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0).max(1), h: z.number().min(0).max(1) }))
+    .max(400)
+    .optional(),
 });
 
 export const httpsUrl = z

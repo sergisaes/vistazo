@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { api, fileUrl } from "@/lib/client";
+import { changeText } from "@/lib/explain";
 import type { Asset, Revision } from "@/lib/model";
 import {
   isPortrait,
@@ -474,12 +475,12 @@ function Single({
   );
 }
 
-function Zones({ boxes, cls = "" }: { boxes: Box[]; cls?: string }) {
+function Zones({ boxes, cls = "", ghost }: { boxes: Box[]; cls?: string; ghost?: boolean }) {
   return boxes.map((b, i) => (
     <span
       key={i}
       aria-hidden
-      className={`absolute rounded-md border-2 border-accent bg-accent/10 ${cls}`}
+      className={`absolute rounded-md border-2 border-accent ${ghost ? "border-dashed bg-accent/5" : "bg-accent/10"} ${cls}`}
       style={
         {
           left: `${b.x * 100}%`,
@@ -547,6 +548,7 @@ function ImageDiff({
   const [blend, setBlend] = useState(false);
   const [run, setRun] = useState(0); // bumps to replay the scanner
   const boxes = result && !("error" in result) ? result.boxes : [];
+  const what = result && !("error" in result) ? (result.what ?? []) : [];
   const note =
     result && !("error" in result)
       ? result.note
@@ -597,6 +599,16 @@ function ImageDiff({
         )}
       </div>
 
+      {what.length > 0 && (
+        <ol className="mb-4 flex flex-wrap gap-x-5 gap-y-1.5 text-sm" aria-label="What changed">
+          {what.map((c, i) => (
+            <li key={i} className="flex items-center gap-1.5">
+              <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-accent px-1 text-[11px] font-bold text-on-accent">{i + 1}</span>
+              <span className={c.kind === "look" ? "text-muted" : "text-ink"}>{changeText(c)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
       {mode === "side" && (
         <div
           className={
@@ -620,6 +632,7 @@ function ImageDiff({
                   alt={`Screenshot of ${i ? to : from}`}
                   className={`${img} ${i ? round : ""}`}
                 />
+                {i === 0 && <Zones boxes={boxes} ghost />}
                 {i === 1 && (
                   <Pins
                     ctx={ctx}
