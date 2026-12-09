@@ -17,6 +17,17 @@ export async function api<T = any>(path: string, init?: RequestInit & { json?: u
   return data as T;
 }
 
+/** Local demo: signs in on its own when the server allows it (VISTAZO_DEV_LOGIN). */
+export async function devLogin() {
+  // Once per minute at most: a page that reloads after signing in must not loop.
+  const last = Number(sessionStorage.getItem("vz-dev-login") ?? 0);
+  if (Date.now() - last < 60_000) return false;
+  sessionStorage.setItem("vz-dev-login", String(Date.now()));
+  return fetch("/api/auth/dev", { method: "POST" })
+    .then((r) => r.ok)
+    .catch(() => false);
+}
+
 export const fileUrl = (pathname: string) => `/api/files/${pathname.split("/").map(encodeURIComponent).join("/")}`;
 
 export function kindOf(type: string): "image" | "video" | "artifact" {

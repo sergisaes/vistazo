@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/TopBar";
-import { api } from "@/lib/client";
+import { api, devLogin } from "@/lib/client";
 
 export default function Home() {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -10,7 +10,12 @@ export default function Home() {
   const [logged, setLogged] = useState<string | null>(null);
 
   useEffect(() => {
-    api("/api/me").then((m) => setLogged(m.user?.name ?? null)).catch(() => {});
+    api("/api/me")
+      .then(async (m) => {
+        if (m.user) return setLogged(m.user.name);
+        if (await devLogin()) location.href = "/app";
+      })
+      .catch(() => {});
   }, []);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {

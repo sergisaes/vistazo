@@ -11,7 +11,7 @@ import Versions from "@/components/review/Versions";
 import type { Ctx, ReviewData } from "@/components/review/types";
 import Workspace, { type Panel, type View } from "@/components/review/Workspace";
 import { Avatar, ErrorNote, MoreMenu, PrLink, StateLabel, prNumber } from "@/components/ui";
-import { api } from "@/lib/client";
+import { api, devLogin } from "@/lib/client";
 import { latestVerdicts, nextStep, stageLabel, stageOf, type Action } from "@/lib/flow";
 import type { Anchor, Comment } from "@/lib/model";
 
@@ -54,9 +54,10 @@ export default function ReviewPage() {
     () =>
       api<ReviewData>(`/api/revisions/${id}`)
         .then(setData)
-        .catch((e: Error & { status?: number }) =>
-          setErr(e.status === 401 ? "Sign in, or open the guest link you were sent." : e.message),
-        ),
+        .catch(async (e: Error & { status?: number }) => {
+          if (e.status === 401 && (await devLogin())) return location.reload();
+          setErr(e.status === 401 ? "Sign in, or open the guest link you were sent." : e.message);
+        }),
     [id],
   );
 

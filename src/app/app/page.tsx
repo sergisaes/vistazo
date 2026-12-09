@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Thumb } from "@/components/review/Shot";
 import TopBar from "@/components/TopBar";
 import { AppMark, ErrorNote, StateLabel, plural, prNumber } from "@/components/ui";
-import { api } from "@/lib/client";
+import { api, devLogin } from "@/lib/client";
 import type { NextStep } from "@/lib/flow";
 import type { ReviewSummary } from "@/lib/revisions";
 
@@ -22,7 +22,7 @@ export default function Home() {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    const fail = (e: Error & { status?: number }) => (e.status === 401 ? (location.href = "/") : setErr(e.message));
+    const fail = (e: Error & { status?: number }) => (e.status === 401 ? devLogin().then((ok) => (ok ? location.reload() : (location.href = "/"))) : setErr(e.message));
     api<{ projects: P[] }>("/api/projects").then((r) => setProjects(r.projects)).catch(fail);
     api<{ items: Item[] }>("/api/inbox").then((r) => setItems(r.items)).catch(fail);
   }, []);
