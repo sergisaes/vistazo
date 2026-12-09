@@ -118,6 +118,11 @@ export default function DiffView({
           ? `v${base.number}`
           : "";
   const ps = useStablePairs(from, cur, base?.kind !== "baseline");
+  // The design of a screen: same flow/step keys as the version.
+  const designOf = (key: string) => {
+    const [f, st] = key.split("/");
+    return cur.design?.flows.find((x) => x.key === f)?.steps.find((x) => x.key === st)?.assets.find((a) => a.kind === "image");
+  };
   const known = useMemo(() => serverResults(cur), [cur]);
   const results = useComparisons(ps, known);
   const [picked, setPicked] = useState<string | null>(initial ?? null);
@@ -359,6 +364,8 @@ export default function DiffView({
           <section aria-label={`${sel.flow}, ${sel.step}`} className="min-w-0">
             {sel.before && sel.after ? (
               <ImageDiff
+                design={designOf(sel.key)}
+                designLabel={cur.design?.label}
                 key={rk(sel)}
                 head={screenNav}
                 ctx={ctx}
@@ -378,6 +385,8 @@ export default function DiffView({
               />
             ) : (
               <Single
+                design={sel.after ? designOf(sel.key) : undefined}
+                designLabel={cur.design?.label}
                 head={screenNav}
                 asset={(sel.after ?? sel.before)!}
                 label={
@@ -449,12 +458,23 @@ function Single({
   label,
   portrait,
   head,
+  design,
+  designLabel = "Design",
 }: {
   asset: Asset;
   label: string;
   portrait: boolean;
   head?: React.ReactNode;
+  design?: Asset;
+  designLabel?: string;
 }) {
+  if (design)
+    return (
+      <>
+        {head && <div className="mb-4">{head}</div>}
+        <ScreenColumns portrait={portrait} cols={[{ asset, label, now: true }, { asset: design, label: designLabel, design: true }]} />
+      </>
+    );
   return (
     <>
       {head && <div className="mb-4">{head}</div>}
@@ -498,6 +518,55 @@ function Zones({ boxes, cls = "", ghost }: { boxes: Box[]; cls?: string; ghost?:
   ));
 }
 
+type Against = "before" | "design" | "all";
+
+/** Before ↔ now, now ↔ design, or the three of them. */
+function AgainstPicker({ value, onChange, from, design }: { value: Against; onChange: (a: Against) => void; from: string; design: string }) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label="Compare with">
+      {(
+        [
+          ["before", `${from} ↔ Now`],
+          ["design", `Now ↔ ${design}`],
+          ["all", "All three"],
+        ] as const
+      ).map(([k, l]) => (
+        <button key={k} role="radio" aria-checked={value === k} onClick={() => onChange(k)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type Col = { asset: Asset; label: string; now?: boolean; design?: boolean; zones?: Box[] };
+
+/** Screens side by side, the same height, each with its label: before, now (with pins), design. */
+function ScreenColumns({ cols, portrait, pins }: { cols: Col[]; portrait: boolean; pins?: React.ReactNode }) {
+  const three = cols.length > 2;
+  return (
+    <div className={portrait ? `grid items-start justify-center gap-4 lg:gap-8 ${three ? "grid-cols-3" : "grid-cols-2"}` : `grid gap-4 ${three ? "xl:grid-cols-3" : "lg:grid-cols-2"}`}>
+      {cols.map((c) => (
+        <figure key={c.asset.id + c.label} className={`flex min-w-0 flex-col gap-2 ${portrait ? "items-center" : ""}`}>
+          <figcaption>
+            <span className={`chip font-mono ${c.now ? "bg-accent-soft text-ink" : c.design ? "bg-[#fbefff] text-[#8250df] dark:bg-[#271b34] dark:text-[#ab7df8]" : "bg-sunken text-ink"}`}>{c.label}</span>
+          </figcaption>
+          <Frame portrait={portrait} clip={!c.zones} className="max-w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={fileUrl(c.asset.pathname)}
+              alt={`Screenshot: ${c.label}`}
+              className={portrait ? `block h-auto w-auto max-w-full ${three ? "max-h-[calc(100dvh-14rem)]" : "max-h-[calc(100dvh-12rem)]"} ${c.now ? "rounded-[17px]" : ""}` : "block h-auto w-full"}
+            />
+            {c.zones && <Zones boxes={c.zones} ghost />}
+            {c.now && pins}
+          </Frame>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
 type Mode = "side" | "zones" | "slider" | "overlay" | "scan";
 const MODES: [Mode, string, React.ReactNode][] = [
   ["side", "Side by side", <Columns key="c" size={16} aria-hidden />],
@@ -528,12 +597,17 @@ function ImageDiff({
   portrait,
   marked,
   head,
+  design,
+  designLabel = "Design",
 }: {
   head?: React.ReactNode;
   ctx: Ctx;
   pair: Pair;
   before: Asset;
   after: Asset;
+  /** What it should look like: shown next to "now", never compared pixel by pixel. */
+  design?: Asset;
+  designLabel?: string;
   result?: Result;
   from: string;
   to: string;
@@ -547,6 +621,7 @@ function ImageDiff({
   const [opacity, setOpacity] = useState(50);
   const [blend, setBlend] = useState(false);
   const [run, setRun] = useState(0); // bumps to replay the scanner
+  const [against, setAgainst] = useState<Against>(design ? "all" : "before");
   const boxes = result && !("error" in result) ? result.boxes : [];
   const what = result && !("error" in result) ? (result.what ?? []) : [];
   const note =
@@ -585,6 +660,7 @@ function ImageDiff({
             </button>
           ))}
         </div>
+        {design && mode === "side" && <AgainstPicker value={against} onChange={setAgainst} from={from} design={designLabel} />}
         {note && <span className="text-xs text-muted">{note}</span>}
         {marked && (
           <a
@@ -610,43 +686,15 @@ function ImageDiff({
         </ol>
       )}
       {mode === "side" && (
-        <div
-          className={
-            portrait
-              ? "flex flex-wrap items-start justify-center gap-6 lg:gap-10"
-              : "grid gap-4 lg:grid-cols-2"
-          }
-        >
-          {[before, after].map((x, i) => (
-            <figure
-              key={x.id}
-              className={`flex flex-col gap-2 ${portrait ? "items-center" : ""}`}
-            >
-              <figcaption>
-                <Tag now={i === 1}>{i ? to : from}</Tag>
-              </figcaption>
-              <Frame portrait={portrait} clip={i === 0}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={fileUrl(x.pathname)}
-                  alt={`Screenshot of ${i ? to : from}`}
-                  className={`${img} ${i ? round : ""}`}
-                />
-                {i === 0 && <Zones boxes={boxes} ghost />}
-                {i === 1 && (
-                  <Pins
-                    ctx={ctx}
-                    asset={after}
-                    flowKey={flowKey}
-                    stepKey={stepKey}
-                    zones={boxes}
-                    rounded={round}
-                  />
-                )}
-              </Frame>
-            </figure>
-          ))}
-        </div>
+        <ScreenColumns
+          portrait={portrait}
+          cols={[
+            ...(against !== "design" ? [{ asset: before, label: from, zones: boxes }] : []),
+            { asset: after, label: to, now: true },
+            ...(design && against !== "before" ? [{ asset: design, label: designLabel, design: true }] : []),
+          ]}
+          pins={<Pins ctx={ctx} asset={after} flowKey={flowKey} stepKey={stepKey} zones={boxes} rounded={round} />}
+        />
       )}
       {mode === "zones" && (
         <div className={stage}>

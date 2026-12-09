@@ -4,6 +4,7 @@ import { z } from "zod";
 import { access, need, needScope } from "@/lib/auth";
 import { clean } from "@/lib/untrusted";
 import { col } from "@/lib/db";
+import { attachmentIn, toAttachments } from "@/lib/attachments";
 import { notify } from "@/lib/integrations";
 import { forbidden, handle, notFound, ok } from "@/lib/http";
 import { TASK_KINDS, type Comment, type Revision } from "@/lib/model";
@@ -18,6 +19,7 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("reopen"), revisionId: z.string(), body: z.string().trim().max(4000).optional() }),
   z.object({ action: z.literal("kind"), kind: z.enum(TASK_KINDS).nullable() }),
   z.object({ action: z.literal("link"), url: url, label: z.string().trim().max(80).optional() }),
+  z.object({ action: z.literal("attach"), attachments: z.array(attachmentIn).min(1).max(10), body: z.string().trim().max(4000).optional() }),
   z.object({ action: z.literal("unlink"), url: z.string().max(2000) }),
   // The developer: "fixed in this version / in this PR". The reviewer then accepts (resolve) or reopens.
   z.object({ action: z.literal("fixed"), revisionId: z.string().optional(), latest: z.boolean().optional(), url: url.optional(), body: z.string().trim().max(4000).optional() }),
@@ -63,6 +65,15 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     dev(a);
     const link = { url: clean(b.url, 2000), ...(b.label ? { label: clean(b.label, 80) } : {}), by: a.author, at: now };
     await ref.update({ links: [...(c.links ?? []).filter((l) => l.url !== link.url), link], events: FieldValue.arrayUnion({ type: "linked", at: now, by: a.author, body: link.url }) });
+  } else if (b.action === "attach") {
+    need(a, "comment");
+    const add = toAttachments(b.attachments, c.projectId, a.author, now);
+    if ((c.attachments?.length ?? 0) + add.length > 20) throw forbidden("Up to 20 files per comment");
+    await ref.update({
+      attachments: [...(c.attachments ?? []), ...add],
+      ...(b.body ? { replies: FieldValue.arrayUnion(reply(b.body)) } : {}),
+      events: FieldValue.arrayUnion({ type: "attached", at: now, by: a.author, body: add.map((x) => x.name).join(", ") }),
+    });
   } else if (b.action === "unlink") {
     dev(a);
     await ref.update({ links: (c.links ?? []).filter((l) => l.url !== b.url) });

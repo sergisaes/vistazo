@@ -1,7 +1,7 @@
 "use client";
-import { Check, LinkSimple, Warning } from "@phosphor-icons/react";
+import { Check, LinkSimple, Paperclip, Warning } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { api, fmtDate } from "@/lib/client";
+import { api, fileUrl, fmtDate, uploadFile } from "@/lib/client";
 import { TASK_KINDS, taskState, type Comment, type TaskKind } from "@/lib/model";
 import { suspicious } from "@/lib/untrusted";
 import type { Ctx } from "./types";
@@ -24,7 +24,7 @@ const where = (c: Comment, ctx: Ctx) => {
 const ROLE = (k: string) =>
   k === "guest" ? <span className="chip bg-neutral text-muted">guest</span> : k === "agent" ? <span className="chip bg-neutral text-muted">agent</span> : null;
 
-const EVENT: Record<string, string> = { created: "created", reply: "reply", resolved: "done", reopened: "reopened", carried: "still open in", fixed: "marked fixed", linked: "linked", kind: "tagged" };
+const EVENT: Record<string, string> = { created: "created", reply: "reply", resolved: "done", reopened: "reopened", carried: "still open in", fixed: "marked fixed", linked: "linked", kind: "tagged", attached: "attached" };
 
 const KIND: Record<TaskKind, { label: string; cls: string }> = {
   bug: { label: "Bug", cls: "bg-badbg text-bad" },
@@ -242,6 +242,24 @@ export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean })
           ))}
         </div>
       )}
+      {(c.attachments?.length ?? 0) > 0 && (
+        <ul className="ml-[3.75rem] mt-2 flex flex-wrap gap-2" aria-label="Attachments">
+          {c.attachments!.map((x) => (
+            <li key={x.pathname}>
+              <a href={fileUrl(x.pathname)} target="_blank" rel="noreferrer" title={x.caption ?? x.name} className="block overflow-hidden rounded-md border border-line bg-sunken hover:border-accent">
+                {x.contentType.startsWith("image/") ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={fileUrl(x.pathname)} alt={x.caption ?? x.name} className={`block w-auto object-contain ${focused || bare ? "max-h-72 max-w-full" : "max-h-24 max-w-40"}`} loading="lazy" />
+                ) : (
+                  <span className="flex items-center gap-1 px-2 py-1 text-xs">
+                    <Paperclip size={12} aria-hidden /> {x.name}
+                  </span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
       {flags.length > 0 && (
         <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-warnbg px-2.5 py-1.5 text-xs text-warn">
           <Warning size={14} className="mt-px shrink-0" aria-hidden />
@@ -307,6 +325,28 @@ export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean })
               <button className="btn btn-quiet btn-sm" onClick={() => act({ action: "reopen", body: reply.trim() || undefined })}>
                 {state === "fixed" ? "Not fixed yet" : "Reopen"}
               </button>
+            )}
+            {me.can.comment && (
+              <label className="btn btn-quiet btn-sm cursor-pointer">
+                <Paperclip size={14} aria-hidden /> Attach
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const files = [...(e.target.files ?? [])].slice(0, 10);
+                    e.target.value = "";
+                    if (!files.length) return;
+                    try {
+                      const up = await Promise.all(files.map((f) => uploadFile(ctx.data.project.id, f)));
+                      await act({ action: "attach", attachments: up.map((u) => ({ pathname: u.pathname, name: u.name, contentType: u.contentType, width: u.width, height: u.height })), body: reply.trim() || undefined });
+                    } catch (er) {
+                      setErr((er as Error).message);
+                    }
+                  }}
+                />
+              </label>
             )}
             {me.can.comment && (
               <select

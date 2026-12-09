@@ -123,6 +123,8 @@ export const publishSchema = z.object({
     })
     .optional(),
   base: z.object({ label: z.string().trim().min(1).max(60), flows: flowsIn }).optional(),
+  /** What it should look like (Figma…), same flow/step keys: compared side by side, never pixel by pixel. */
+  design: z.object({ label: z.string().trim().min(1).max(60), flows: flowsIn }).optional(),
   flows: flowsIn,
 });
 export type PublishInput = z.infer<typeof publishSchema>;
@@ -208,7 +210,7 @@ export async function ensureMigrated(projectId: string) {
 export async function publishRevision(a: Access, input: PublishInput) {
   const projectId = a.project.id;
   await ensureMigrated(projectId);
-  for (const f of [...input.flows, ...(input.base?.flows ?? [])])
+  for (const f of [...input.flows, ...(input.base?.flows ?? []), ...(input.design?.flows ?? [])])
     for (const s of f.steps)
       for (const as of s.assets)
         if (!as.pathname.startsWith(`p/${projectId}/`)) throw bad(`Attachment outside this app: ${as.name}`);
@@ -261,6 +263,7 @@ export async function publishRevision(a: Access, input: PublishInput) {
       source: input.source,
       flows: withAssetIds(input.flows),
       ...(input.base?.flows.length ? { base: { label: input.base.label, flows: withAssetIds(input.base.flows) } } : autoBase ? { base: autoBase } : {}),
+      ...(input.design?.flows.length ? { design: { label: input.design.label, flows: withAssetIds(input.design.flows) } } : {}),
       publishedBy: { id: a.author.id ?? "", name: a.author.name, via: a.actor.kind === "apikey" ? "apikey" : "user" },
       createdAt: now,
       previousRevisionId: rv?.latestRevisionId,

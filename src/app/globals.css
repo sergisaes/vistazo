@@ -9,27 +9,30 @@
  * Radii: controls 8px, surfaces 12px, chips and pins fully round.
  */
 :root {
-  --paper: #f6f6f7;
+  --paper: #f6f8fa;
   --card: #ffffff;
-  --sunken: #efeff1;
-  --ink: #121317;
-  --muted: #5b5e69;
-  --line: #e4e4e8;
-  --field: #8a8d97;
-  --accent: #c2410c;
+  --sunken: #f6f8fa;
+  --ink: #1f2328;
+  --muted: #59636e;
+  --line: #d1d9e0;
+  --field: #818b98;
+  --accent: #0969da;
   --on-accent: #ffffff;
-  --accent-ink: #9a3412;
-  --accent-soft: #fff1e8;
-  --ok: #166534;
-  --okbg: #dcfce7;
-  --warn: #92400e;
-  --warnbg: #fef3c7;
-  --bad: #b91c1c;
-  --badbg: #fee2e2;
-  --info: #1d4ed8;
-  --infobg: #e0ecff;
-  --neutral: #e9e9ec;
-  --shadow: 18 19 23;
+  --accent-ink: #0550ae;
+  --accent-soft: #ddf4ff;
+  --primary: #1f883d;
+  --primary-hover: #1c8139;
+  --tab: #fd8c73;
+  --ok: #1a7f37;
+  --okbg: #dafbe1;
+  --warn: #9a6700;
+  --warnbg: #fff8c5;
+  --bad: #d1242f;
+  --badbg: #ffebe9;
+  --info: #0969da;
+  --infobg: #ddf4ff;
+  --neutral: #eff2f5;
+  --shadow: 31 35 40;
   /* Test kit label kinds */
   --k-orange: #c2410c;
   --k-green: #2f6b55;
@@ -44,27 +47,30 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #0e0f11;
-    --card: #17181b;
-    --sunken: #202125;
-    --ink: #ececef;
-    --muted: #a2a4ad;
-    --line: #2a2b30;
-    --field: #6c6e78;
-    --accent: #fb923c;
-    --on-accent: #1c0a02;
-    --accent-ink: #fdba74;
-    --accent-soft: #2a1709;
-    --ok: #86efac;
-    --okbg: #12301f;
-    --warn: #fcd34d;
-    --warnbg: #34270a;
-    --bad: #fca5a5;
-    --badbg: #3b1515;
-    --info: #93c5fd;
-    --infobg: #132544;
-    --neutral: #26272c;
-    --shadow: 0 0 0;
+    --paper: #010409;
+    --card: #0d1117;
+    --sunken: #151b23;
+    --ink: #f0f6fc;
+    --muted: #9198a1;
+    --line: #3d444d;
+    --field: #656c76;
+    --accent: #4493f8;
+    --on-accent: #ffffff;
+    --accent-ink: #4493f8;
+    --accent-soft: #121d2f;
+    --primary: #238636;
+    --primary-hover: #29903b;
+    --tab: #f78166;
+    --ok: #3fb950;
+    --okbg: #12261e;
+    --warn: #d29922;
+    --warnbg: #272115;
+    --bad: #f85149;
+    --badbg: #25171c;
+    --info: #4493f8;
+    --infobg: #121d2f;
+    --neutral: #212830;
+    --shadow: 1 4 9;
     --k-orange: #f59e5b;
     --k-green: #7fc4a8;
     --k-violet: #ada4f5;
@@ -96,9 +102,11 @@
   --color-badbg: var(--badbg);
   --color-neutral: var(--neutral);
   --color-accent-soft: var(--accent-soft);
+  --color-primary: var(--primary);
+  --color-tab: var(--tab);
   --color-info: var(--info);
   --color-infobg: var(--infobg);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
@@ -106,7 +114,6 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-feature-settings: "ss01";
 }
 
 ::selection {
@@ -125,11 +132,11 @@ a {
 
 @layer components {
   .btn {
-    @apply inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-field/60 bg-card px-3 text-sm font-medium whitespace-nowrap text-ink transition-[background-color,border-color,transform] duration-150 select-none hover:border-ink/50 active:translate-y-px disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-line bg-sunken px-3 text-sm font-medium whitespace-nowrap text-ink shadow-[0_1px_0_rgb(var(--shadow)/0.04)] transition-[background-color,border-color] duration-100 select-none hover:border-field/70 hover:bg-neutral disabled:pointer-events-none disabled:opacity-50;
   }
   /* Primary action: one per screen. */
   .btn-primary {
-    @apply border-accent bg-accent text-on-accent hover:border-accent hover:brightness-110;
+    @apply border-[rgb(var(--shadow)/0.15)] bg-primary text-white hover:border-[rgb(var(--shadow)/0.15)] hover:bg-[var(--primary-hover)];
   }
   /* Strong action inside a tool (does not compete with the primary one). */
   .btn-strong {
@@ -160,7 +167,7 @@ a {
     @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap;
   }
   .segmented {
-    @apply inline-flex rounded-lg border border-line bg-sunken p-0.5 text-sm;
+    @apply inline-flex rounded-md border border-line bg-sunken p-0.5 text-sm;
   }
   .segmented > button,
   .segmented > a {
@@ -199,7 +206,7 @@ a {
   }
   .tabs > [aria-selected="true"],
   .tabs > [aria-current="page"] {
-    @apply border-accent text-ink;
+    @apply border-tab font-semibold text-ink;
   }
   .count {
     @apply inline-flex min-w-5 items-center justify-center rounded-full bg-neutral px-1.5 text-xs leading-5 font-semibold text-ink tabular-nums;

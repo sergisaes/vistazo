@@ -5,7 +5,7 @@ import { forbidden, handle, ok } from "@/lib/http";
 import { notify } from "@/lib/integrations";
 import type { Revision, Verdict } from "@/lib/model";
 import { latestVerdicts } from "@/lib/flow";
-import { revAccess } from "@/lib/revaccess";
+import { ownWork, revAccess } from "@/lib/revaccess";
 import { clean } from "@/lib/untrusted";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -22,13 +22,13 @@ const approvalsOf = (verdicts: Verdict[]) =>
 
 export const POST = handle(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
-  const { a, review } = await revAccess(req, id);
+  const { a, review, rev } = await revAccess(req, id);
   const b = schema.parse(await req.json().catch(() => ({})));
   if (b.kind === "comment") need(a, "comment");
   else {
     need(a, "approve");
     if (a.actor.kind !== "user") throw forbidden("Only signed-in users");
-    if (a.author.id === review.author.id) throw forbidden("You can't approve or request changes on your own review");
+    if (ownWork(a.author, review, rev)) throw forbidden("You can't approve or request changes on your own review");
   }
   const v: Verdict = { kind: b.kind, author: a.author, at: Date.now(), ...(b.note?.trim() ? { note: clean(b.note.trim(), 2000) } : {}) };
   const ref = col.revisions().doc(id);

@@ -15,6 +15,13 @@ export default function FlowsView({ ctx, initialFlow }: { ctx: Ctx; initialFlow?
     const f = revision.flows.find((x) => x.key === ik) ?? revision.flows[0];
     return f ? `${f.key}/${f.steps.find((x) => x.key === is)?.key ?? f.steps[0]?.key ?? ""}` : "";
   });
+  // Opening a comment brings its screen into view (state adjusted during render).
+  const [seen, setSeen] = useState(ctx.focus);
+  if (ctx.focus !== seen) {
+    setSeen(ctx.focus);
+    const a = ctx.data.comments.find((c) => c.id === ctx.focus)?.anchor;
+    if (a && "stepKey" in a && revision.flows.some((f) => f.key === a.flowKey && f.steps.some((s) => s.key === a.stepKey))) setSel(`${a.flowKey}/${a.stepKey}`);
+  }
   if (!revision.flows.length)
     return <p className="rounded-xl border border-dashed border-line p-8 text-center text-muted">This version has no screenshots. Open it in &quot;Live&quot; or &quot;On mobile&quot;.</p>;
 

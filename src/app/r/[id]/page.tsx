@@ -1,5 +1,5 @@
 "use client";
-import { ChatsCircle, GitBranch, LockSimple, LockSimpleOpen, MagnifyingGlass, PencilSimple, Plus, Robot, ShareNetwork, Stack } from "@phosphor-icons/react";
+import { ArrowSquareOut, ChatsCircle, Check, GitBranch, GithubLogo, LockSimple, LockSimpleOpen, MagnifyingGlass, PencilSimple, Plus, Robot, ShareNetwork, Stack } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -15,7 +15,7 @@ import { api, devLogin } from "@/lib/client";
 import { latestVerdicts, nextStep, stageLabel, stageOf, type Action } from "@/lib/flow";
 import type { Anchor, Comment } from "@/lib/model";
 
-type Dialog = "feedback" | "share" | "edit" | "finish" | null;
+type Dialog = "feedback" | "share" | "edit" | "finish" | "approve" | "changes" | null;
 type Tab = { tab: "overview" | "review" | "versions"; view: View; panel: Panel | null; flow: string | null; auto?: boolean };
 
 function readTab(): Tab {
@@ -139,6 +139,7 @@ export default function ReviewPage() {
     shared: data.shared,
   });
   const canFinish = me.can.comment && !me.isAuthor;
+  const canVerdict = me.can.approve && me.kind === "user" && !me.isAuthor && isLatest;
   const team = me.can.publish;
   const go: Go = (t, o) => navigate({ tab: t, view: o?.view ?? "screens", panel: o?.panel ?? null, flow: o?.flow ?? null });
 
@@ -207,7 +208,22 @@ export default function ReviewPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {primary && (
+              {rv.prUrl && (
+                <a className="btn min-h-10" href={rv.prUrl} target="_blank" rel="noopener noreferrer" data-testid="open-pr">
+                  <GithubLogo size={16} aria-hidden /> {prNumber(rv.prUrl) ? `PR #${prNumber(rv.prUrl)}` : "Pull request"} <ArrowSquareOut size={13} aria-hidden className="text-muted" />
+                </a>
+              )}
+              {canVerdict && (
+                <>
+                  <button className="btn min-h-10" onClick={() => setDialog("changes")} data-testid="request-changes">
+                    Request changes
+                  </button>
+                  <button className="btn btn-primary min-h-10 px-4" onClick={() => setDialog("approve")} data-testid="approve">
+                    <Check size={16} weight="bold" aria-hidden /> Approve
+                  </button>
+                </>
+              )}
+              {primary && !(canVerdict && primary.testid === "finish") && (
                 <button className="btn btn-primary min-h-10 px-4 text-[15px]" onClick={primary.on} data-testid={primary.testid}>
                   {primary.label}
                 </button>
@@ -281,7 +297,9 @@ export default function ReviewPage() {
       <ShareDialog open={dialog === "share"} ctx={ctx} onClose={() => (setDialog(null), load())} />
       <EditDialog open={dialog === "edit"} ctx={ctx} onClose={() => (setDialog(null), load())} />
       <FinishDialog
-        open={dialog === "finish"}
+        key={dialog ?? "none"}
+        initial={dialog === "changes" ? "changes" : dialog === "approve" ? "approve" : undefined}
+        open={dialog === "finish" || dialog === "approve" || dialog === "changes"}
         ctx={ctx}
         onClose={() => setDialog(null)}
         onDone={async () => {

@@ -408,7 +408,7 @@ function pageTexts(page, full) {
 /** What a capture knows about its screenshot besides the pixels: areas to skip, text on screen. */
 const extras = (s) => ({ ...(s.ignore?.length ? { ignore: s.ignore } : {}), ...(s.texts?.length ? { texts: s.texts } : {}) });
 
-export async function publish(api, project, { title, summary, liveUrl, previews, meta, flows, base, origin, review = {}, app, log = console.error }) {
+export async function publish(api, project, { title, summary, liveUrl, previews, meta, flows, base, design, origin, review = {}, app, log = console.error }) {
   const up = async (list) => {
     const out = [];
     for (const f of list) {
@@ -428,7 +428,9 @@ export async function publish(api, project, { title, summary, liveUrl, previews,
   };
   // base: screenshots of the base branch ("before this PR"), same flow/step keys as `flows`.
   const baseOut = base?.flows?.length ? { label: base.label || "base", flows: await up(base.flows) } : undefined;
-  return api.post(`/api/projects/${project}/revisions`, { title, summary, liveUrl, previews, meta, flows: await up(flows), ...(baseOut ? { base: baseOut } : {}), source: "agent", review, ...(app ? { app } : {}) });
+  // design: what it should look like (Figma exports…), same keys; shown next to "now".
+  const designOut = design?.flows?.length ? { label: design.label || "Design", flows: await up(design.flows) } : undefined;
+  return api.post(`/api/projects/${project}/revisions`, { title, summary, liveUrl, previews, meta, flows: await up(flows), ...(baseOut ? { base: baseOut } : {}), ...(designOut ? { design: designOut } : {}), source: "agent", review, ...(app ? { app } : {}) });
 }
 
 /**

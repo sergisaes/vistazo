@@ -227,6 +227,8 @@ export interface Revision {
   meta?: Record<string, string>; // free-form: branch, commit, PR, runtimeVersion…
   /** Screenshots of the base branch (develop, main…) taken the same way: "before this PR". */
   base?: { label: string; flows: Flow[]; auto?: boolean };
+  /** What it should look like (Figma, a mock…), same flow/step keys: shown next to "now". */
+  design?: { label: string; flows: Flow[] };
   /** Computed by the server after publishing: what changed against `base` (or the previous version). */
   diff?: RevisionDiff;
 }
@@ -324,7 +326,7 @@ export interface Author {
 }
 
 export interface CommentEvent {
-  type: "created" | "reply" | "resolved" | "reopened" | "carried" | "fixed" | "linked" | "kind";
+  type: "created" | "reply" | "resolved" | "reopened" | "carried" | "fixed" | "linked" | "kind" | "attached";
   at: number;
   by?: Author;
   revisionId?: string;
@@ -350,6 +352,8 @@ export interface Comment {
   createdAt: number;
   /** What kind of task it is: lets the list be read like a to-do list. */
   kind?: TaskKind;
+  /** Images or files that go with it: the designer's mock-up, a screenshot of the fix… */
+  attachments?: Attachment[];
   /** PRs, commits or anything else that goes with the fix. */
   links?: TaskLink[];
   /** The developer says it is fixed (in a version, a PR…); whoever reviews accepts it (resolve) or not (reopen). */
@@ -359,6 +363,7 @@ export interface Comment {
 export const TASK_KINDS = ["bug", "question", "ux", "change", "idea"] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 export type TaskLink = { url: string; label?: string; by: Author; at: number };
+export type Attachment = { pathname: string; name: string; contentType: string; width?: number; height?: number; caption?: string; by: Author; at: number };
 
 /** To do → fixed (waiting for the reviewer) → done. */
 export const taskState = (c: Pick<Comment, "status" | "fix">) => (c.status === "resolved" ? "done" : c.fix ? "fixed" : "todo");

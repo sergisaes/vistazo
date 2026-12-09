@@ -1,6 +1,6 @@
 import { access, needScope } from "./auth";
 import { notFound } from "./http";
-import type { Review } from "./model";
+import type { Author, Review, Revision } from "./model";
 import { ensureMigrated, getReview, getRevision } from "./revisions";
 
 /** Version + review + access, checking the scope of guest links. */
@@ -24,3 +24,10 @@ export async function reviewAccess(req: Request, reviewId: string) {
   needScope(a, review.id);
   return { review, a };
 }
+
+/**
+ * Whether this is the person's own work, which they cannot approve. A version their agent
+ * published with their key is the agent's work: they are the one who reviews it.
+ */
+export const ownWork = (who: Author, review: Review, rev: Revision) =>
+  who.kind === "user" && who.id === review.author.id && rev.publishedBy?.via !== "apikey";

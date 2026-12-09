@@ -8,13 +8,13 @@ import type { Ctx } from "./types";
 
 // ---------- Finish review ----------
 
-type Kind = "approve" | "changes" | "comment";
+export type Kind = "approve" | "changes" | "comment";
 
-export function FinishDialog({ open, ctx, onClose, onDone }: { open: boolean; ctx: Ctx; onClose: () => void; onDone: () => void }) {
+export function FinishDialog({ open, ctx, onClose, onDone, initial }: { open: boolean; ctx: Ctx; onClose: () => void; onDone: () => void; initial?: Kind }) {
   const { me, revision: r, review: rv, project: p, comments } = ctx.data;
   const guest = me.kind !== "user";
   const canVerdict = me.can.approve && !guest && !me.isAuthor;
-  const [kind, setKind] = useState<Kind>(canVerdict ? "approve" : "comment");
+  const [kind, setKind] = useState<Kind>(canVerdict ? (initial ?? "approve") : "comment");
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
