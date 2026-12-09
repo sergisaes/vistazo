@@ -324,7 +324,7 @@ export interface Author {
 }
 
 export interface CommentEvent {
-  type: "created" | "reply" | "resolved" | "reopened" | "carried";
+  type: "created" | "reply" | "resolved" | "reopened" | "carried" | "fixed" | "linked" | "kind";
   at: number;
   by?: Author;
   revisionId?: string;
@@ -348,4 +348,17 @@ export interface Comment {
   replies: { id: string; body: string; author: Author; at: number }[];
   events: CommentEvent[];
   createdAt: number;
+  /** What kind of task it is: lets the list be read like a to-do list. */
+  kind?: TaskKind;
+  /** PRs, commits or anything else that goes with the fix. */
+  links?: TaskLink[];
+  /** The developer says it is fixed (in a version, a PR…); whoever reviews accepts it (resolve) or not (reopen). */
+  fix?: { revisionId?: string; revisionNumber?: number; url?: string; by: Author; at: number };
 }
+
+export const TASK_KINDS = ["bug", "question", "ux", "change", "idea"] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
+export type TaskLink = { url: string; label?: string; by: Author; at: number };
+
+/** To do → fixed (waiting for the reviewer) → done. */
+export const taskState = (c: Pick<Comment, "status" | "fix">) => (c.status === "resolved" ? "done" : c.fix ? "fixed" : "todo");

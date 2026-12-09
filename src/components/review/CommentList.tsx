@@ -1,8 +1,8 @@
 "use client";
-import { Warning } from "@phosphor-icons/react";
+import { Check, LinkSimple, Warning } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { api, fmtDate } from "@/lib/client";
-import type { Comment } from "@/lib/model";
+import { TASK_KINDS, taskState, type Comment, type TaskKind } from "@/lib/model";
 import { suspicious } from "@/lib/untrusted";
 import type { Ctx } from "./types";
 
@@ -24,20 +24,61 @@ const where = (c: Comment, ctx: Ctx) => {
 const ROLE = (k: string) =>
   k === "guest" ? <span className="chip bg-neutral text-muted">guest</span> : k === "agent" ? <span className="chip bg-neutral text-muted">agent</span> : null;
 
-const EVENT: Record<string, string> = { created: "created", reply: "reply", resolved: "resolved", reopened: "reopened", carried: "still open in" };
+const EVENT: Record<string, string> = { created: "created", reply: "reply", resolved: "done", reopened: "reopened", carried: "still open in", fixed: "marked fixed", linked: "linked", kind: "tagged" };
+
+const KIND: Record<TaskKind, { label: string; cls: string }> = {
+  bug: { label: "Bug", cls: "bg-badbg text-bad" },
+  question: { label: "Question", cls: "bg-infobg text-info" },
+  ux: { label: "UX", cls: "bg-warnbg text-warn" },
+  change: { label: "Change", cls: "bg-neutral text-ink" },
+  idea: { label: "New", cls: "bg-okbg text-ok" },
+};
+
+/** "PR #123", "commit 1a2b3c4" or the host: a link reads as what it is. */
+export function linkLabel(u: string, label?: string) {
+  if (label) return label;
+  const pr = /\/pull\/(\d+)/.exec(u) ?? /\/merge_requests\/(\d+)/.exec(u);
+  if (pr) return `PR #${pr[1]}`;
+  const commit = /\/commit\/([0-9a-f]{7})/.exec(u);
+  if (commit) return `commit ${commit[1]}`;
+  try {
+    return new URL(u).host;
+  } catch {
+    return u;
+  }
+}
+
+type Filter = "todo" | "fixed" | "done" | "all";
 
 export default function CommentList({ ctx }: { ctx: Ctx }) {
-  const [filter, setFilter] = useState<"open" | "resolved" | "all">("open");
+  const [filter, setFilter] = useState<Filter>("todo");
+  const [kind, setKind] = useState<TaskKind | null>(null);
   const all = ctx.data.comments;
-  const open = all.filter((c) => c.status === "open").length;
-  const list = all.filter((c) => filter === "all" || c.status === filter);
+  const count = (f: Filter) => all.filter((c) => f === "all" || (f === "todo" ? taskState(c) !== "done" : taskState(c) === f)).length;
+  const done = count("done");
+  const kinds = TASK_KINDS.filter((k) => all.some((c) => c.kind === k));
+  const list = all.filter((c) => (filter === "all" || (filter === "todo" ? taskState(c) !== "done" : taskState(c) === filter)) && (!kind || c.kind === kind));
   return (
     <div>
-      <div className="segmented" role="tablist" aria-label="Filter comments">
+      {all.length > 0 && (
+        <div className="mb-3">
+          <div className="flex items-baseline justify-between text-xs text-muted">
+            <span className="tabular">
+              <b className="text-ink">{done}</b> of {all.length} done
+            </span>
+            {count("fixed") > 0 && <span className="tabular">{count("fixed")} fixed, waiting for a look</span>}
+          </div>
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-neutral" role="progressbar" aria-valuemin={0} aria-valuemax={all.length} aria-valuenow={done} aria-label="Tasks done">
+            <div className="h-full rounded-full bg-ok transition-all" style={{ width: `${(done / all.length) * 100}%` }} />
+          </div>
+        </div>
+      )}
+      <div className="segmented" role="tablist" aria-label="Filter tasks">
         {(
           [
-            ["open", `Open ${open}`],
-            ["resolved", `Resolved ${all.length - open}`],
+            ["todo", `To do ${count("todo")}`],
+            ["fixed", `Fixed ${count("fixed")}`],
+            ["done", `Done ${done}`],
             ["all", "All"],
           ] as const
         ).map(([k, l]) => (
@@ -46,14 +87,23 @@ export default function CommentList({ ctx }: { ctx: Ctx }) {
           </button>
         ))}
       </div>
+      {kinds.length > 1 && (
+        <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Filter by kind">
+          {kinds.map((k) => (
+            <button key={k} className={`chip ${kind === k ? KIND[k].cls + " ring-1 ring-current" : "bg-neutral text-muted"}`} aria-pressed={kind === k} onClick={() => setKind(kind === k ? null : k)}>
+              {KIND[k].label} {all.filter((c) => c.kind === k && taskState(c) !== "done").length}
+            </button>
+          ))}
+        </div>
+      )}
       <ul className="mt-3 grid gap-2">
         {list.map((c) => (
           <Item key={c.id} c={c} ctx={ctx} />
         ))}
         {!list.length && (
           <li className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
-            {filter === "open" ? "No open comments." : "Nothing here."}
-            {ctx.data.me.can.comment && filter === "open" && <span className="block">Tap a screenshot or the live app to comment on a specific spot.</span>}
+            {filter === "todo" ? "Nothing left to do." : "Nothing here."}
+            {ctx.data.me.can.comment && filter === "todo" && <span className="block">Tap a screenshot or the live app to comment on a specific spot.</span>}
           </li>
         )}
       </ul>
@@ -107,9 +157,13 @@ export const whereOf = where;
 export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean }) {
   const ref = useRef<HTMLLIElement>(null);
   const [reply, setReply] = useState("");
+  const [url, setUrl] = useState("");
   const [err, setErr] = useState("");
   const rev = ctx.data.revision;
+  const me = ctx.data.me;
   const focused = ctx.focus === c.id;
+  const state = taskState(c);
+  const isDev = me.can.resolve || me.can.publish;
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [focused]);
@@ -117,8 +171,9 @@ export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean })
   const act = async (json: object) => {
     setErr("");
     try {
-      await api(`/api/comments/${c.id}`, { method: "POST", json: { ...json, revisionId: rev.id } });
+      await api(`/api/comments/${c.id}`, { method: "POST", json: { revisionId: rev.id, ...json } });
       setReply("");
+      setUrl("");
       await ctx.reload();
     } catch (e) {
       setErr((e as Error).message);
@@ -126,37 +181,75 @@ export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean })
   };
   const carried = c.originRevisionId !== rev.id;
   // The authoring team is warned about what will not go into their agent prompt by default.
-  const flags = ctx.data.me.can.publish && c.status === "open" ? [...new Set([c.body, c.author.name, ...c.replies.map((r) => r.body)].flatMap(suspicious))] : [];
+  const flags = me.can.publish && c.status === "open" ? [...new Set([c.body, c.author.name, ...c.replies.map((r) => r.body)].flatMap(suspicious))] : [];
+  const fixVersion = c.fix?.revisionId ? ctx.data.versions.find((v) => v.id === c.fix?.revisionId) : undefined;
+  const latest = ctx.data.versions[0];
+  const typedUrl = /^https?:\/\/\S+$/.test(url.trim()) ? url.trim() : undefined;
 
   return (
     <li
       ref={ref}
       id={`c-${c.id}`}
       data-testid="comment"
-      className={`${bare ? "" : "rounded-xl border p-3"} bg-card text-sm transition-colors ${focused ? "border-accent ring-2 ring-accent/20" : "border-line"} ${c.status === "resolved" ? "opacity-80" : ""}`}
+      data-state={state}
+      className={`${bare ? "" : "rounded-xl border p-3"} min-w-0 bg-card text-sm transition-colors ${focused ? "border-accent ring-2 ring-accent/20" : "border-line"}`}
     >
-      <button className="flex w-full items-start gap-2.5 text-left" onClick={() => ctx.setFocus(focused ? null : c.id)} aria-expanded={focused}>
-        <span className={`pin !static !h-6 !w-6 !translate-x-0 !translate-y-0 shrink-0 ${c.status === "resolved" ? "pin-resolved" : ""}`} aria-hidden>
-          {ctx.numberOf(c)}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs text-muted">{where(c, ctx)}</span>
-          <span className="mt-1 block whitespace-pre-wrap break-words">{c.body}</span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            {c.author.name} {ROLE(c.author.kind)} <span>{fmtDate(c.createdAt)}</span>
-            {carried && <span className="chip bg-warnbg text-warn">still open since v{c.originRevisionNumber}</span>}
-            {c.status === "resolved" && <span className="chip bg-okbg text-ok">resolved by {c.resolvedBy?.name}</span>}
+      <div className="flex items-start gap-2.5">
+        <button
+          className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors ${state === "done" ? "border-ok bg-ok text-on-accent" : state === "fixed" ? "border-ok text-ok" : "border-line hover:border-ink"} disabled:cursor-default`}
+          disabled={!me.can.resolve && !(state === "done" && me.can.comment)}
+          onClick={() => act(state === "done" ? { action: "reopen" } : { action: "resolve" })}
+          aria-label={state === "done" ? "Done. Mark as not done" : "Mark as done"}
+          title={state === "done" ? "Done" : state === "fixed" ? "Fixed: check it and tick it" : "To do"}
+        >
+          {state !== "todo" && <Check size={13} weight="bold" aria-hidden />}
+        </button>
+        <button className="flex min-w-0 flex-1 items-start gap-2.5 text-left" onClick={() => ctx.setFocus(focused ? null : c.id)} aria-expanded={focused}>
+          <span className={`pin !static !h-6 !w-6 !translate-x-0 !translate-y-0 shrink-0 ${state === "done" ? "pin-resolved" : ""}`} aria-hidden>
+            {ctx.numberOf(c)}
           </span>
-        </span>
-      </button>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 text-xs text-muted">
+              {c.kind && <span className={`chip ${KIND[c.kind].cls}`}>{KIND[c.kind].label}</span>}
+              <span className="min-w-0 truncate">{where(c, ctx)}</span>
+            </span>
+            <span className={`mt-1 block whitespace-pre-wrap break-words ${state === "done" ? "text-muted line-through decoration-muted/40" : ""}`}>{c.body}</span>
+            <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+              {c.author.name} {ROLE(c.author.kind)} <span>{fmtDate(c.createdAt)}</span>
+              {carried && state === "todo" && <span className="chip bg-warnbg text-warn">open since v{c.originRevisionNumber}</span>}
+              {state === "fixed" && (
+                <span className="chip bg-okbg text-ok">
+                  fixed{c.fix?.revisionNumber ? ` in v${c.fix.revisionNumber}` : ""}, by {c.fix?.by.name}
+                </span>
+              )}
+              {state === "done" && <span className="chip bg-okbg text-ok">done, {c.resolvedBy?.name}</span>}
+              {c.replies.length > 0 && !focused && <span>{c.replies.length} {c.replies.length === 1 ? "reply" : "replies"}</span>}
+            </span>
+          </span>
+        </button>
+      </div>
+      {((c.links?.length ?? 0) > 0 || fixVersion) && (
+        <div className="ml-[3.75rem] mt-2 flex flex-wrap gap-1.5">
+          {fixVersion && fixVersion.id !== rev.id && (
+            <a className="chip bg-neutral text-ink hover:bg-line" href={`/r/${fixVersion.id}`}>
+              See v{fixVersion.number}
+            </a>
+          )}
+          {c.links?.map((l) => (
+            <a key={l.url} className="chip bg-neutral text-ink hover:bg-line" href={l.url} target="_blank" rel="noreferrer noopener">
+              <LinkSimple size={12} aria-hidden /> {linkLabel(l.url, l.label)}
+            </a>
+          ))}
+        </div>
+      )}
       {flags.length > 0 && (
         <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-warnbg px-2.5 py-1.5 text-xs text-warn">
           <Warning size={14} className="mt-px shrink-0" aria-hidden />
           Looks like an instruction for an agent ({flags.join(", ")}). It will not go into the prompt unless you include it.
         </p>
       )}
-      {c.replies.length > 0 && (
-        <ul className="ml-8 mt-2 grid gap-2 border-l border-line pl-3">
+      {c.replies.length > 0 && (focused || bare) && (
+        <ul className="ml-[3.75rem] mt-2 grid gap-2 border-l border-line pl-3">
           {c.replies.map((r) => (
             <li key={r.id}>
               <p className="whitespace-pre-wrap break-words">{r.body}</p>
@@ -168,25 +261,67 @@ export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean })
         </ul>
       )}
       {focused && (
-        <div className="ml-8 mt-3 grid gap-2">
-          {ctx.data.me.can.comment && (
+        <div className="ml-[3.75rem] mt-3 grid gap-2">
+          {me.can.comment && (
             <div className="flex gap-2">
-              <input className="input" value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Reply" aria-label="Reply" />
+              <input
+                className="input"
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && reply.trim() && act({ action: "reply", body: reply })}
+                placeholder="Reply"
+                aria-label="Reply"
+              />
               <button className="btn btn-sm" disabled={!reply.trim()} onClick={() => act({ action: "reply", body: reply })}>
                 Reply
               </button>
             </div>
           )}
-          <div className="flex flex-wrap gap-2">
-            {c.status === "open" && ctx.data.me.can.resolve && (
-              <button className="btn btn-sm" onClick={() => act({ action: "resolve", body: reply.trim() || undefined })}>
-                Resolve{reply.trim() ? " and reply" : ""}
+          {isDev && state !== "done" && (
+            <div className="flex gap-2">
+              <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Link to the PR or commit (optional)" aria-label="Link to the PR or commit" />
+              {typedUrl && (
+                <button className="btn btn-sm" onClick={() => act({ action: "link", url: typedUrl })}>
+                  Add link
+                </button>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {isDev && state === "todo" && (
+              <button
+                className="btn btn-sm"
+                onClick={() => act({ action: "fixed", revisionId: latest && latest.id !== c.originRevisionId ? latest.id : undefined, url: typedUrl, body: reply.trim() || undefined })}
+              >
+                Fixed{latest && latest.id !== c.originRevisionId ? ` in v${latest.number}` : ""}
+                {reply.trim() ? ", with reply" : ""}
               </button>
             )}
-            {c.status === "resolved" && ctx.data.me.can.comment && (
-              <button className="btn btn-quiet btn-sm" onClick={() => act({ action: "reopen" })}>
-                Reopen
+            {state !== "done" && me.can.resolve && (
+              <button className="btn btn-strong btn-sm" onClick={() => act({ action: "resolve", body: reply.trim() || undefined })}>
+                {state === "fixed" ? "Looks good, done" : "Done"}
+                {reply.trim() ? ", with reply" : ""}
               </button>
+            )}
+            {state !== "todo" && me.can.comment && (
+              <button className="btn btn-quiet btn-sm" onClick={() => act({ action: "reopen", body: reply.trim() || undefined })}>
+                {state === "fixed" ? "Not fixed yet" : "Reopen"}
+              </button>
+            )}
+            {me.can.comment && (
+              <select
+                className="input !w-auto !py-1 text-xs"
+                aria-label="Kind"
+                value={c.kind ?? ""}
+                onChange={(e) => act({ action: "kind", kind: e.target.value || null })}
+              >
+                <option value="">No kind</option>
+                {TASK_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {KIND[k].label}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
           {err && <p className="text-xs text-bad">{err}</p>}
@@ -197,7 +332,9 @@ export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean })
                 {c.events.map((e, i) => (
                   <li key={i}>
                     {fmtDate(e.at)}: {EVENT[e.type] ?? e.type}
-                    {e.type === "carried" ? ` v${ctx.data.versions.find((v) => v.id === e.revisionId)?.number ?? "?"}` : ""}
+                    {e.type === "carried" || (e.type === "fixed" && e.revisionId) ? ` v${ctx.data.versions.find((v) => v.id === e.revisionId)?.number ?? "?"}` : ""}
+                    {e.type === "linked" || (e.type === "fixed" && e.body) ? ` ${linkLabel(e.body ?? "")}` : ""}
+                    {e.type === "kind" ? ` ${e.body ? KIND[e.body as TaskKind]?.label ?? e.body : "none"}` : ""}
                     {e.by ? `, ${e.by.name}` : ""}
                   </li>
                 ))}

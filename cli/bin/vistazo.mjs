@@ -76,6 +76,12 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
       summary for people is only on the web. --images saves, per comment on a screenshot,
       the image with its pin and what the reviewer drew, and prints where.
 
+  vistazo fixed <commentId> [--note "what changed"] [--pr URL] [--version id]
+      Tells the reviewer a comment is fixed: in the review's newest version (or
+      --version), with the PR or commit that fixed it. They check it and tick it done,
+      or reopen it. Publish the new version first.
+  vistazo reply <commentId> --note "…"     Answers a comment (a question, a decision…).
+
   vistazo reviews          Lists the app's reviews.
   vistazo mcp              MCP server over stdio (for Claude Code, Cursor…).
 `;
@@ -115,6 +121,8 @@ const { values: o, positionals } = parseArgs({
     "base-link": { type: "string" },
     "only-changed": { type: "boolean" },
     images: { type: "string" },
+    note: { type: "string" },
+    version: { type: "string" },
     help: { type: "boolean", short: "h" },
   },
   strict: false,
@@ -260,6 +268,18 @@ async function main() {
       const n = Object.keys(imgs).length;
       console.log(n ? `\n## Images (screenshot + pin + what the reviewer drew)\n${Object.entries(imgs).map(([c, f]) => `- ${c}: ${f}`).join("\n")}` : "\n(no comments on screenshots)");
     }
+    return;
+  }
+
+  if (cmd === "fixed" || cmd === "reply") {
+    if (!arg) throw new Error(`Usage: vistazo ${cmd} <commentId> …`);
+    const body = o.note?.trim() || undefined;
+    if (cmd === "reply" && !body) throw new Error('Missing --note "…"');
+    const { comment: c } = await api.post(
+      `/api/comments/${encodeURIComponent(arg)}`,
+      cmd === "reply" ? { action: "reply", body } : { action: "fixed", body, ...(o.version ? { revisionId: o.version } : { latest: true }), ...(o.pr ? { url: o.pr } : {}) },
+    );
+    log(cmd === "reply" ? "Replied." : `Marked fixed${c.fix?.revisionNumber ? ` in v${c.fix.revisionNumber}` : ""}. The reviewer ticks it done or reopens it.`);
     return;
   }
 

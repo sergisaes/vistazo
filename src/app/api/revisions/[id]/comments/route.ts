@@ -4,7 +4,7 @@ import { need } from "@/lib/auth";
 import { col } from "@/lib/db";
 import { bad, handle, ok } from "@/lib/http";
 import { notify } from "@/lib/integrations";
-import type { Anchor, Comment, Revision } from "@/lib/model";
+import { TASK_KINDS, type Anchor, type Comment, type Revision } from "@/lib/model";
 import { revAccess } from "@/lib/revaccess";
 import { clean } from "@/lib/untrusted";
 
@@ -38,7 +38,7 @@ const anchor = z.discriminatedUnion("type", [
   }),
 ]);
 
-const schema = z.object({ anchor, body: z.string().trim().min(1).max(4000) });
+const schema = z.object({ anchor, body: z.string().trim().min(1).max(4000), kind: z.enum(TASK_KINDS).optional() });
 
 /** "Checkout > Pay" or "Live, /cart": where the comment points, for notifications. */
 function whereOf(rev: Revision, an: Anchor) {
@@ -84,6 +84,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     replies: [],
     events: [{ type: "created", at: now, by: a.author, revisionId: rev.id }],
     createdAt: now,
+    ...(b.kind ? { kind: b.kind } : {}),
   };
   await col.comments().doc(c.id).set(c);
   notify(req, { type: "comment", reviewId: rev.reviewId, actor: a.author, excerpt: c.body, where: whereOf(rev, an) });

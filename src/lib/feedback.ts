@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Comment, Project, Review, Revision } from "./model";
+import { taskState, type Comment, type Project, type Review, type Revision } from "./model";
 import { describeMarks } from "./marks";
 import { clean, suspicious } from "./untrusted";
 
@@ -92,6 +92,10 @@ function data(c: Comment, rev: Revision, origin: string) {
   return {
     id: c.id,
     status: c.status === "open" ? "open" : "resolved",
+    task: taskState(c),
+    ...(c.kind ? { kind: c.kind } : {}),
+    ...(c.fix ? { fixed_in_version: c.fix.revisionNumber ?? null } : {}),
+    ...(c.links?.length ? { links: c.links.map((l) => clean(l.url, 2000)) } : {}),
     since_version: c.originRevisionNumber,
     carried_over: c.originRevisionId !== rev.id,
     where: where(c.anchor, rev),
@@ -188,7 +192,7 @@ ${excluded.length ? `- I set aside ${excluded.length} ${excluded.length === 1 ? 
    Comments on a screenshot carry an \`image\` (the screenshot with the pin and what the reviewer drew): look at it, it says more than the position.
 2. Before touching code, give me a short plan: what you would change for each comment (quote its id) and which ones make no sense or need my decision.
 3. Once I approve, apply the changes.
-4. When done, give me a list "id: what changed" to reply in Vistazo, and publish a new version with \`vistazo publish\` in the same review.
+4. When done, publish a new version with \`vistazo publish\` in the same review, then mark each comment you fixed: \`vistazo fixed <id> --note "what changed" [--pr URL]\`. It points the comment at the new version; the reviewer checks it and ticks it done, or reopens it.
 ${missing.length ? `\nFlows that had to be tested and are not verified in this version: ${missing.map((m) => m.item).join("; ")}.\n` : ""}
 ## What changes in this review (team text)
 ${review.purpose?.trim() || "(no description)"}
