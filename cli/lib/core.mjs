@@ -316,6 +316,11 @@ export async function fromDir(dir, cfg) {
     }
     s.files.push(full);
   }
+  // In the order the config walks them, when it knows them: "before" and "now" read as a story.
+  for (const f of flows.values()) {
+    const at = (k) => (cfg.flows.find((x) => x.key === f.key)?.steps ?? []).findIndex((x) => x.key === k) >>> 0;
+    f.steps.sort((a, b) => at(a.key) - at(b.key));
+  }
   return [...flows.values()];
 }
 

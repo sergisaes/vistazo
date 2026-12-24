@@ -31,7 +31,7 @@ function readTab(): Tab {
   if (v !== null)
     return {
       tab: "review",
-      view: v === "live" || v === "changes" ? v : "screens",
+      view: v === "live" || v === "changes" || v === "before" ? v : "screens",
       panel: panel === "kit" || panel === "test" || panel === "comments" ? panel : null,
       flow: q.get("flow") ?? q.get("flujo"),
     };
@@ -274,7 +274,7 @@ export default function ReviewPage() {
       </header>
 
       {shown.tab === "review" ? (
-        <Workspace ctx={ctx} view={shown.view} setView={(v) => navigate({ ...shown, view: v })} panel={shown.panel} flow={shown.flow} key={`${shown.panel}-${shown.flow}`} />
+        <Workspace ctx={ctx} view={shown.view} setView={(v, flow) => navigate({ ...shown, view: v, flow: flow ?? null })} panel={shown.panel} flow={shown.flow} key={`${shown.panel}-${shown.flow}`} />
       ) : (
         <main className="mx-auto w-full max-w-[1280px] px-4 pb-16 pt-6">
           {shown.tab === "overview" ? (

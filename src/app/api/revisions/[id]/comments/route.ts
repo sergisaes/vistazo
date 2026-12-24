@@ -5,6 +5,7 @@ import { col } from "@/lib/db";
 import { bad, handle, ok } from "@/lib/http";
 import { notify } from "@/lib/integrations";
 import { TASK_KINDS, type Anchor, type Comment, type Revision } from "@/lib/model";
+import { findShot } from "@/lib/pairs";
 import { attachmentIn, toAttachments } from "@/lib/attachments";
 import { revAccess } from "@/lib/revaccess";
 import { clean } from "@/lib/untrusted";
@@ -45,9 +46,9 @@ const schema = z.object({ anchor, body: z.string().trim().min(1).max(4000), kind
 function whereOf(rev: Revision, an: Anchor) {
   if (an.type === "live") return `Live, ${an.url.replace(/^https?:\/\/[^/]+/, "") || "/"}`;
   if (an.type === "general") return undefined;
-  const f = rev.flows.find((x) => x.key === an.flowKey);
+  const f = [...rev.flows, ...(rev.base?.flows ?? [])].find((x) => x.key === an.flowKey && x.steps.some((y) => y.key === an.stepKey));
   const s = f?.steps.find((x) => x.key === an.stepKey);
-  return f && s ? `${f.title} > ${s.title}` : undefined;
+  return f && s ? `${f.title} > ${s.title}${an.type === "asset" && an.before ? " (before)" : ""}` : undefined;
 }
 
 export const POST = handle(async (req: Request, { params }: Ctx) => {
@@ -63,12 +64,13 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     if (an.text) an.text = clean(an.text, 300);
   }
   if (an.type === "asset") {
-    const asset = rev.flows
-      .find((f) => f.key === an.flowKey)
-      ?.steps.find((s) => s.key === an.stepKey)
-      ?.assets.find((x) => x.id === an.assetId);
-    if (!asset) throw bad("That screenshot does not belong to this review");
-    an.pathname = asset.pathname;
+    // Not on this version or its base: maybe on an earlier version of the same review.
+    const shot =
+      findShot(rev, [], an) ??
+      findShot(rev, (await col.revisions().where("reviewId", "==", rev.reviewId).get()).docs.map((d) => d.data() as Revision).filter((r) => r.number < rev.number), an);
+    if (!shot) throw bad("That screenshot does not belong to this review");
+    an.pathname = shot.asset.pathname;
+    if (shot.before) an.before = true;
   }
   const now = Date.now();
   const c: Comment = {

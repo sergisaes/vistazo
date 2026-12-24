@@ -18,8 +18,13 @@ they see (design, product, clients).
 ## A review, in three tabs
 
 - **Overview**: what changes, what to test and the whole conversation in order. A single comment box, at the end.
-- **Review**: the main one. Screenshots, the app live or on mobile (QR), or what changed. On the side, comments, test
-  kit and checks. To comment on something specific you click the screenshot or the site: no forms in sight.
+- **Review**: the main one, and where a link opens. On the side, comments, test kit and checks.
+  - **Changes**: first what changes, in words; then every screen before and now, one below the other, with a "Viewed"
+    tick per screen. Unchanged screens stay folded, and a screen shared by several flows shows once.
+  - **Before** and **Now**: the whole function as it was and as it is, every screen in order.
+  - **Live** or **On mobile**: the app itself, when the version has a link or a QR.
+  - To comment you click the spot, on any screenshot, also on the old one: no forms in sight. The agent is told when a
+    comment is about how it was.
 - **Versions**: each round, with who published it and what each reviewer said.
 
 The **test kit** is the data needed to test (users, codes, products…), each with its own QR, one at a time. It is

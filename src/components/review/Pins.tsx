@@ -11,9 +11,10 @@ import type { Ctx } from "./types";
  * Comment layer over a screenshot: its numbered pins, click anywhere to pin a comment
  * there, or click a changed zone to comment on that change.
  */
-export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls = "", rounded = "" }: { ctx: Ctx; asset: Asset; flowKey: string; stepKey: string; zones?: Box[]; zoneCls?: string; rounded?: string }) {
+export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls = "", rounded = "", tool: shared }: { /** Tool picked in the page's toolbar; without it, the screenshot shows its own tools. */ tool?: Tool; ctx: Ctx; asset: Asset; flowKey: string; stepKey: string; zones?: Box[]; zoneCls?: string; rounded?: string }) {
   const [draft, setDraft] = useState<{ x: number; y: number; zone?: number; marks: Mark[] } | null>(null);
-  const [tool, setTool] = useState<Tool>("pin");
+  const [own, setTool] = useState<Tool>("pin");
+  const tool = shared ?? own;
   const can = ctx.data.me.can.comment;
   const pins = ctx.data.comments.filter((c) => c.anchor.type === "asset" && (c.anchor.assetId === asset.id || c.anchor.pathname === asset.pathname));
   const place = (e: React.MouseEvent<HTMLElement>) => {
@@ -56,7 +57,7 @@ export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls
       {can && (
         <>
           <DrawSurface tool={tool} pending={draft?.marks ?? []} onMark={(m, end) => setDraft((d) => (d ? { ...d, marks: [...d.marks, m] } : { ...end, marks: [m] }))} />
-          <SketchTools tool={tool} setTool={setTool} side />
+          {!shared && <SketchTools tool={tool} setTool={setTool} side />}
         </>
       )}
       {pins.map((c) => {
@@ -64,6 +65,7 @@ export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls
         return (
           <button
             key={c.id}
+            data-pin={c.id}
             title={c.body}
             aria-label={`Comment ${ctx.numberOf(c)}: ${c.body.slice(0, 80)}`}
             onClick={(e) => {

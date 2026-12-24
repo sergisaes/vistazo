@@ -17,14 +17,14 @@ const TOOLS: { k: Tool; label: string; Icon: typeof MapPin }[] = [
   { k: "arrow", label: "Draw an arrow", Icon: ArrowUpRight },
 ];
 
-/** `side`: a vertical pill beside the screenshot (where it covers nothing), not on top of it. */
-export function SketchTools({ tool, setTool, className = "", side = false }: { tool: Tool; setTool: (t: Tool) => void; className?: string; side?: boolean }) {
+/** `bar`: in a toolbar, for every screenshot on the page. `side`: a vertical pill beside the screenshot (where it covers nothing), not on top of it. */
+export function SketchTools({ tool, setTool, className = "", side = false, bar = false }: { tool: Tool; setTool: (t: Tool) => void; className?: string; side?: boolean; bar?: boolean }) {
   return (
     <div
       role="toolbar"
       aria-label="Mark the screenshot"
       onClick={(e) => e.stopPropagation()}
-      className={`absolute z-30 flex gap-0.5 rounded-full border border-line bg-card/90 p-0.5 shadow-sm backdrop-blur ${side ? "left-full top-0 ml-3 flex-col" : "right-2 top-2"} ${className}`}
+      className={`${bar ? "inline-flex" : "absolute z-30 flex shadow-sm backdrop-blur"} gap-0.5 rounded-full border border-line bg-card/90 p-0.5 ${bar ? "" : side ? "left-full top-0 ml-3 flex-col" : "right-2 top-2"} ${className}`}
     >
       {TOOLS.map(({ k, label, Icon }) => (
         <button

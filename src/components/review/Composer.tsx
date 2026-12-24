@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 /** Floating box to write a comment on the marked spot. */
 export default function Composer({
@@ -30,12 +30,22 @@ export default function Composer({
   const left = toRight ? `calc(${(avoid ? avoid.x1 : x) * 100}% + 16px)` : undefined;
   const right = toRight ? undefined : `calc(${(1 - (avoid ? avoid.x0 : x)) * 100}% + 16px)`;
   const top = avoid ? avoid.y0 : y;
+  const box = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    const f = box.current;
+    if (!f) return;
+    f.style.transform = "";
+    const r = f.getBoundingClientRect();
+    const over = r.left < 8 ? 8 - r.left : Math.min(0, document.documentElement.clientWidth - 8 - r.right);
+    if (over) f.style.transform = `translateX(${over}px)`;
+  }, [left, right]);
   return (
     <>
       <span className="pin" style={{ left: `${x * 100}%`, top: `${y * 100}%` }} aria-hidden>
         +
       </span>
       <form
+        ref={box}
         onClick={(e) => e.stopPropagation()}
         onSubmit={async (e) => {
           e.preventDefault();

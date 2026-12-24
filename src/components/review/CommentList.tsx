@@ -8,7 +8,7 @@ import type { Ctx } from "./types";
 
 const where = (c: Comment, ctx: Ctx) => {
   const a = c.anchor;
-  const flow = "flowKey" in a ? ctx.data.revision.flows.find((f) => f.key === a.flowKey) : undefined;
+  const flow = "flowKey" in a ? [...ctx.data.revision.flows, ...(ctx.data.revision.base?.flows ?? []), ...(ctx.data.previous?.flows ?? [])].find((f) => f.key === a.flowKey && f.steps.some((s) => s.key === a.stepKey)) : undefined;
   const step = flow && "stepKey" in a ? flow.steps.find((s) => s.key === a.stepKey) : undefined;
   if (a.type === "live") {
     let p = a.url;
@@ -18,7 +18,7 @@ const where = (c: Comment, ctx: Ctx) => {
     return `Live, ${p}`;
   }
   if (a.type === "general") return "General";
-  return `${flow?.title ?? a.flowKey} > ${step?.title ?? a.stepKey}${a.type === "asset" && a.t != null ? `, second ${a.t.toFixed(1)}` : ""}`;
+  return `${flow?.title ?? a.flowKey} > ${step?.title ?? a.stepKey}${a.type === "asset" && a.t != null ? `, second ${a.t.toFixed(1)}` : ""}${a.type === "asset" && a.before ? " (before)" : ""}`;
 };
 
 const ROLE = (k: string) =>

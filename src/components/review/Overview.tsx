@@ -12,8 +12,9 @@ import OpenApp, { waysToOpen } from "./OpenApp";
 import { screenChecks } from "@/lib/checks";
 import { TestPlan } from "./TestPlan";
 import type { Ctx, ReviewData } from "./types";
+import type { View } from "./Workspace";
 
-export type Go = (tab: "review" | "versions", opts?: { view?: "screens" | "live" | "changes"; panel?: "kit" | "test" | "comments"; flow?: string }) => void;
+export type Go = (tab: "review" | "versions", opts?: { view?: View; panel?: "kit" | "test" | "comments"; flow?: string }) => void;
 
 const VERDICT = {
   approve: { text: "approved", Icon: CheckCircle, cls: "bg-ok text-okbg" },

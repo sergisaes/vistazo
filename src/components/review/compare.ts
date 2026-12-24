@@ -104,8 +104,9 @@ export function serverResults(r: Revision): Record<string, Result> {
   return out;
 }
 
-export type Status = "changed" | "same" | "new" | "gone" | "pending" | "error";
+export type Status = "changed" | "same" | "new" | "gone" | "pending" | "error" | "noshot";
 export function statusOf(p: Pair, results: Record<string, Result>): Status {
+  if (p.noShot) return "noshot";
   if (!p.before) return "new";
   if (!p.after) return "gone";
   const r = results[rk(p)];

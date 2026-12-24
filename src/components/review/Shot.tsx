@@ -49,6 +49,7 @@ const BADGE: Record<Status, { cls: string; label: string }> = {
   gone: { cls: "bg-bad text-badbg", label: "removed" },
   same: { cls: "bg-card text-muted border border-line", label: "unchanged" },
   pending: { cls: "bg-card text-muted border border-line animate-pulse", label: "comparing" },
+  noshot: { cls: "bg-card text-muted border border-dashed border-field", label: "one screenshot missing" },
   error: { cls: "bg-badbg text-bad", label: "could not compare" },
 };
 

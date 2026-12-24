@@ -304,6 +304,7 @@ export type Anchor =
       stepKey: string;
       assetId: string;
       pathname?: string; // copy of the attachment, to show the original screenshot when carried over
+      before?: boolean; // on the "before" screenshot (base branch or an earlier version), not on this version's
       x: number; // 0..1
       y: number; // 0..1
       t?: number; // seconds (video)

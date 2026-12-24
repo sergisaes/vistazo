@@ -41,13 +41,15 @@ export interface FeedbackInput {
 type Anchorish = Comment["anchor"];
 
 function where(a: Anchorish, rev: Revision) {
-  const flow = "flowKey" in a ? rev.flows.find((f) => f.key === a.flowKey) : undefined;
+  // A removed screen is only in the base.
+  const flow = "flowKey" in a ? [...rev.flows, ...(rev.base?.flows ?? [])].find((f) => f.key === a.flowKey && f.steps.some((s) => s.key === a.stepKey)) : undefined;
   const step = flow && "stepKey" in a ? flow.steps.find((s) => s.key === a.stepKey) : undefined;
   const pct = (x: number, y: number) => `${Math.round(x * 100)}% across, ${Math.round(y * 100)}% down`;
   switch (a.type) {
     case "asset":
       return {
         type: "screenshot",
+        ...(a.before ? { shows: "how it was before this change, not this version" } : {}),
         flow: flow?.title ?? a.flowKey,
         screen: step?.title ?? a.stepKey,
         screen_url: step?.url,

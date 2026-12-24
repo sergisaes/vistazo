@@ -1,23 +1,25 @@
 "use client";
-import { Browser, DeviceMobile, GitDiff, Images } from "@phosphor-icons/react";
-import { useState } from "react";
+import { Browser, ClockCounterClockwise, DeviceMobile, GitDiff, Images } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
 import { screenChecks } from "@/lib/checks";
 import { kitSize } from "@/lib/kit";
 import CommentList from "./CommentList";
-import DiffView from "./DiffView";
+import DiffView, { Bar } from "./DiffView";
 import FlowsView from "./FlowsView";
 import { KitView } from "./Kit";
 import LiveView from "./LiveView";
 import OpenApp, { waysToOpen } from "./OpenApp";
+import { SketchTools, type Tool } from "./Sketch";
 import { TestPlan } from "./TestPlan";
 import type { Ctx } from "./types";
+import Walk from "./Walk";
 
-export type View = "screens" | "live" | "changes";
+export type View = "changes" | "before" | "screens" | "live";
 export type Panel = "comments" | "kit" | "test";
 
 /**
- * Review: the important part. In the middle, what is being tested (screenshots, the app live
- * or on mobile, or what changed); on the side, comments, the test kit and what to test.
+ * Review: the important part. In the middle, what changed, the whole function as it was and
+ * as it is, or the app live; on the side, comments, the test kit and what to test.
  */
 export default function Workspace({
   ctx,
@@ -28,7 +30,7 @@ export default function Workspace({
 }: {
   ctx: Ctx;
   view: View;
-  setView: (v: View) => void;
+  setView: (v: View, flow?: string) => void;
   panel?: Panel | null;
   flow?: string | null;
 }) {
@@ -38,7 +40,7 @@ export default function Workspace({
   const items = all.length;
   const done = all.filter((i) => r.checks[i.id]?.status === "ok").length;
   const [panel, setPanel] = useState<Panel>(
-    initial ?? (hasKit ? "kit" : "comments"),
+    initial ?? (hasKit && view === "live" ? "kit" : "comments"),
   );
   const open = comments.filter((c) => c.status === "open").length;
   // When a comment is created or pointed at, the panel shows the comments
@@ -48,6 +50,36 @@ export default function Workspace({
     setSeen(ctx.focus);
     if (ctx.focus) setPanel("comments");
   }
+  // What it is compared with: the base branch, or the version before this one.
+  const before = r.base?.flows.length ? r.base : previous?.flows.length ? { label: `v${previous.number}`, flows: previous.flows } : null;
+  const [walked, setWalked] = useState<string | null>(flow?.split("/")[0] ?? null);
+  const [tool, setTool] = useState<Tool>("pin");
+  // Videos and screens with several shots need the one-by-one view.
+  const [single, setSingle] = useState(() => r.flows.some((f) => f.steps.some((s) => s.assets.length > 1 || s.assets.some((a) => a.kind !== "image"))));
+  const tools = ctx.data.me.can.comment ? <SketchTools tool={tool} setTool={setTool} bar /> : null;
+
+  // A comment picked in the list: go to its pin, in this view or in Changes.
+  const focusId = ctx.focus;
+  const anchored = comments.find((c) => c.id === focusId)?.anchor.type === "asset";
+  // Once per comment picked: changing tabs afterwards is up to the person.
+  const reached = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusId) reached.current = null;
+    if (!focusId || !anchored || reached.current === focusId) return;
+    const t = setTimeout(() => {
+      const pin = document.querySelector(`[data-pin="${CSS.escape(focusId)}"]`);
+      if (!pin) {
+        if (view === "before" || (view === "screens" && !single)) setView("changes");
+        return;
+      }
+      reached.current = focusId;
+      const b = pin.getBoundingClientRect();
+      if (b.top < 130 || b.bottom > innerHeight) pin.scrollIntoView({ block: "center" });
+    }, 80);
+    return () => clearTimeout(t);
+    // Only when another comment is picked or the view changes, not on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId, anchored, view]);
   const mobile = !r.liveUrl && waysToOpen(r).length > 0;
   const modes: [View, string, React.ReactNode, boolean][] = [
     [
@@ -59,8 +91,14 @@ export default function Workspace({
         (ctx.data.me.kind === "user" && r.flows.length > 0),
     ],
     [
+      "before",
+      "Before",
+      <ClockCounterClockwise key="p" size={16} aria-hidden />,
+      !!before,
+    ],
+    [
       "screens",
-      "Screens",
+      before ? "Now" : "Screens",
       <Images key="i" size={16} aria-hidden />,
       r.flows.length > 0,
     ],
@@ -87,14 +125,12 @@ export default function Workspace({
       role="tablist"
       aria-label="What to look at"
     >
-      {modes.map(([k, l, icon, ok]) => (
+      {modes.filter(([k, , , ok]) => ok || k === view).map(([k, l, icon]) => (
         <button
           key={k}
           role="tab"
           aria-selected={view === k}
-          disabled={!ok}
           onClick={() => setView(k)}
-          className="disabled:opacity-40"
         >
           {icon}
           {l}
@@ -107,11 +143,26 @@ export default function Workspace({
     <div className="mx-auto grid w-full max-w-[1600px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-10 pt-4 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0">
         {view !== "changes" && (
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            {switcher}
+          <div className="mb-5">
+            <Bar>
+              {switcher}
+              {view !== "live" && (
+                <div className="ml-auto flex items-center gap-3">
+                  {view === "screens" && (
+                    <button className="btn btn-sm btn-quiet" onClick={() => setSingle(!single)}>
+                      {single ? "Whole flow" : "One by one"}
+                    </button>
+                  )}
+                  {(view === "before" || !single) && tools}
+                </div>
+              )}
+            </Bar>
           </div>
         )}
-        {view === "screens" && <FlowsView ctx={ctx} initialFlow={flow} />}
+        {view === "screens" && single && <FlowsView ctx={ctx} initialFlow={flow} />}
+        {(view === "before" || (view === "screens" && !single)) && (
+          <Walk ctx={ctx} side={view === "before" ? "before" : "now"} before={before} flow={walked} setFlow={setWalked} tool={tool} onOpen={(k) => setView("changes", k)} />
+        )}
         {view === "live" &&
           (r.liveUrl ? (
             <LiveView ctx={ctx} url={r.liveUrl} />
@@ -128,6 +179,8 @@ export default function Workspace({
         {view === "changes" && (
           <DiffView
             lead={switcher}
+            tool={tool}
+            tools={tools}
             ctx={ctx}
             prev={previous}
             cur={r}

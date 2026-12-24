@@ -158,6 +158,7 @@ export async function computeDiff(revisionId: string): Promise<RevisionDiff | nu
   const cache = new Map<string, Promise<Buffer | null>>();
   const bytes = (p: string) => cache.get(p) ?? (cache.set(p, readBytes(p)), cache.get(p)!);
   for (const p of ps) {
+    if (p.noShot) continue; // nothing to compare
     const base = { key: p.key, before: p.before?.pathname, after: p.after?.pathname, zones: [], pct: 0 };
     if (!p.before || !p.after) {
       screens.push({ ...base, status: p.after ? "new" : "gone" });
