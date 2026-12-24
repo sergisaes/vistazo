@@ -27,6 +27,9 @@ approve. You never approve, comment or resolve.
    after, zones numbered). If a zone is noise (a clock, a random avatar), mask it and
    publish again; if a change is not one you meant, say so.
 5. **Hand over.** Give the person the review link and a one-line summary of what changed.
+   For someone who only needs to look (a manager, a client), or when the screenshots
+   cannot leave the company's own tools: `vistazo page review.json` (docs/PAGE.md in
+   the Vistazo repo). Say what is not merged, not tested or missing.
 6. **Feedback.** `vistazo feedback --images dir` (or `vistazo_feedback`): comments as
    data plus, per comment, the screenshot with the pin and what the reviewer drew
    (boxes, arrows, freehand). Look at those images: they show what the words don't.

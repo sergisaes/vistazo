@@ -65,6 +65,11 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
       What changed in your branch's latest version, computed by Vistazo: one PNG per
       changed screen (before | after, changes numbered), ready to attach to the PR.
 
+  vistazo page review.json [--out dir]
+      The review as a page to send to someone: every screen before and now, the rounds
+      of the design and what is missing. A folder with index.html and its images; no
+      server, no account, nothing uploaded. Host it where your team already is.
+
   vistazo kit [--out kit.json]
       Builds a test kit from the test data the repo already has (fixtures, seeds, E2E
       data: slots, users, products…). Never takes passwords or tokens. Check it, then
@@ -134,6 +139,14 @@ const log = (...a) => console.error(...a);
 async function main() {
   if (!cmd || o.help) return console.log(HELP);
   if (cmd === "mcp") return (await import("../lib/mcp.mjs")).serve();
+
+  if (cmd === "page") {
+    if (!arg) throw new Error("Usage: vistazo page review.json [--out dir]");
+    const { buildPage } = await import("../lib/page.mjs");
+    const r = await buildPage(arg, o.out || path.join(path.dirname(path.resolve(arg)), "page"), { log });
+    log(`✓ ${r.screens} screen(s), ${r.files.length} file(s)`);
+    return console.log(r.index);
+  }
 
   const e = env();
   const cfg = await loadConfig(o.config);

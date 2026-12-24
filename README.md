@@ -26,6 +26,7 @@ as instructions.
 | **Projects = repos** | A project is a repo (or an app), with its base branch; inside, one review per PR, numbered like the PR. A **quick review** needs no project. |
 | **GitHub** | Optional, per app: one comment on the PR kept up to date, and a `vistazo/review` check (pending, failing on changes requested, passing when approved). Make it required and nothing merges without a visual approval. Finds the PR by link or branch. |
 | **Webhooks** | Slack, Discord or signed JSON on new versions, verdicts, comments and closing. |
+| **A page to send** | `vistazo page` turns a list of screens into a static page: before and now, design rounds and what is missing. No server or account ([docs/PAGE.md](docs/PAGE.md)). |
 | **Test kit** | Users, codes, products… each with its own QR, one at a time. Each app defines its own data types. |
 | **Mobile apps** | Expo/Metro or EAS Update QR, deep link or download; screenshots from a simulator, Maestro or Appium. |
 | **Guests** | A link that opens a single review, revocable and with an expiry date. Guests comment; approving is for accounts. |

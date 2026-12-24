@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}}</title>
+<meta name="claude:search" content="{{ABOUT}}">
+{{FONT_LINK}}
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17171a);--stage:light-dark(#f1f1f4,#202024);--ink:light-dark(#1b1b1f,#f2f2f4);--mut:light-dark(#5f5f69,#a9a9b4);--line:light-dark(#dcdce2,#38383f);
+--accent:light-dark({{ACCENT}},{{ACCENT_DARK}});--new:light-dark(#1f7a1f,#7fd67a);--removed:light-dark(#b42318,#ff9a8a);--on:light-dark(#fff,#17171a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 {{FONT}}system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol,figure{margin:0;padding:0}ul,ol{list-style:none}a{color:inherit;text-underline-offset:3px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+header,.notes{max-width:1360px;margin:auto;padding:20px 28px 16px}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 40px;align-items:end}
+h1{font-size:clamp(26px,2.6vw,34px);line-height:1.1;letter-spacing:-.02em;font-weight:600;text-wrap:balance}
+#summary{color:var(--mut);max-width:92ch;margin-top:6px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:15px;align-items:center}
+#state{font-weight:600;padding:3px 12px;border-radius:99px;border:1.5px solid}
+#state.done{color:var(--new)}#state.review{color:var(--accent)}#state.draft{color:var(--mut);border-style:dashed}
+#facts{display:flex;gap:32px}#facts b{display:block;font-size:44px;line-height:1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
+#facts s{color:var(--mut);text-decoration:none;font-weight:400}#facts i{font-style:normal;color:var(--mut);font-weight:400;padding:0 8px;font-size:.7em}#facts span{color:var(--mut);font-size:15px}
+.stage{background:var(--stage);border-block:1px solid var(--line)}
+.in{max-width:1360px;margin:auto;display:grid;grid-template-columns:264px minmax(0,1fr)}
+#rail{padding:20px 12px 20px 28px;border-right:1px solid var(--line);overflow-y:auto;contain:size}
+#rail h3{font-size:14px;font-weight:600;color:var(--mut);margin:18px 0 6px;padding-left:8px}#rail li:first-child h3{margin-top:0}
+#rail button{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:center;width:100%;text-align:left;padding:6px 8px;border-radius:10px;line-height:1.25;font-size:15px}
+#rail button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+#rail [aria-current=true]{background:var(--bg);box-shadow:0 0 0 1.5px var(--accent)}
+#rail img{width:34px;height:52px;object-fit:cover;object-position:top;border-radius:5px;border:1px solid var(--line);display:block}
+.k{display:block;font-size:13px;font-weight:600}.k.new{color:var(--new)}.k.changed{color:var(--accent)}.k.removed{color:var(--removed)}.k.same{color:var(--mut);font-weight:400}
+main{padding:20px 28px 28px}
+.top{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;max-width:900px;margin:0 auto 16px}
+h2{font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.01em}
+#note{margin-top:4px;max-width:58ch}#caveat{color:var(--mut);font-size:15px;margin-top:2px;max-width:62ch}
+.nav{display:flex;align-items:center;gap:6px;flex:none;color:var(--mut);font-size:15px;font-variant-numeric:tabular-nums}
+.nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:grid;place-items:center}.nav svg{width:18px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:28px;max-width:900px;margin:auto}
+.side{display:grid;grid-template-rows:44px auto;justify-items:center;gap:10px;align-content:start}
+.bar{display:flex;align-items:center;gap:6px;font-weight:600;font-size:17px}
+.bar button{min-height:36px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--bg);font-size:15px;font-weight:500}
+.bar [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.shot{position:relative;display:block;cursor:zoom-in;border-radius:18px;height:clamp(500px,calc(100vh - 350px),760px);max-width:100%}
+.shot img{display:block;width:100%;height:100%;border-radius:18px;box-shadow:0 0 0 1px var(--line),0 10px 28px #0000001c}
+.shot i{position:absolute;border:3px solid var(--accent);border-radius:10px;pointer-events:none}
+.none{display:grid;place-items:center;text-align:center;padding:24px;color:var(--mut);border:1.5px dashed var(--line);border-radius:18px;height:clamp(500px,calc(100vh - 350px),760px);aspect-ratio:.5;max-width:100%}
+.why{font-size:15px;color:var(--mut);text-align:center;max-width:38ch}
+#toggle{display:none}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:28px 48px;padding-block:32px 56px}
+.notes h2{font-size:19px;margin-bottom:8px}.notes li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+dialog{border:0;padding:0;background:none;max-width:100vw;max-height:100vh;margin:auto}dialog::backdrop{background:#000000d9}
+dialog button{display:block;cursor:zoom-out}dialog img{display:block;max-width:96vw;max-height:96vh;border-radius:14px}
+@media(max-width:900px){
+header{grid-template-columns:1fr;padding:20px 16px 16px}#facts{margin-top:8px}#facts b{font-size:36px}
+.in{grid-template-columns:minmax(0,1fr)}
+#rail{border:0;border-bottom:1px solid var(--line);padding:10px 16px;contain:none;overflow-x:auto}
+#rail ol{display:flex;gap:6px}#rail li{flex:none}#rail h3{display:none}#rail button{width:auto;max-width:200px}
+main{padding:16px}.notes{padding-inline:16px}}
+@media(max-width:620px){
+.pair{grid-template-columns:minmax(0,1fr)}.top{margin-bottom:10px;flex-direction:column-reverse;gap:6px}.nav{width:100%}#count{margin-right:auto}h2{font-size:21px}
+#toggle{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:3px;margin-bottom:12px}
+#toggle button{min-height:44px;border-radius:9px;font-weight:600}#toggle [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.side{grid-template-rows:auto}.pair[data-show=now] .before,.pair[data-show=before] .now{display:none}.name{display:none}.bar:not(:has(button)){display:none}
+.shot,.none{height:clamp(420px,calc(100vh - 210px),680px)}}
+</style>
+</head>
+<body>
+<header>
+<div><h1 id="title"></h1><p id="summary"></p><div class="meta"><span id="state" hidden></span><span id="links" class="meta" style="margin:0"></span></div></div>
+<div id="facts"></div>
+</header>
+<div class="stage"><div class="in">
+<nav id="rail"><ol></ol></nav>
+<main>
+<div class="top"><div aria-live="polite"><span class="k" id="kind"></span><h2 id="name"></h2><p id="note"></p><p id="caveat"></p></div>
+<div class="nav"><span id="count"></span>
+<button id="prev"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 6 9l5 5"/></svg></button>
+<button id="next"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 5 5-5 5"/></svg></button></div></div>
+<div id="toggle" role="group"><button data-s="before"></button><button data-s="now"></button></div>
+<div class="pair" id="pair" data-show="now">
+<section class="side before"><div class="bar"></div><div class="body"></div><p class="why"></p></section>
+<section class="side now"><div class="bar"></div><div class="body"></div><p class="why"></p></section>
+</div>
+</main>
+</div></div>
+<section class="notes" id="notes"></section>
+<dialog id="zoom"><button><img alt=""></button></dialog>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent),t=D.t,$=i=>document.getElementById(i);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const screens=D.flows.flatMap(f=>f.screens),base=D.versions[0],rounds=D.versions.slice(1);
+// With no screen in the link, open on the first real comparison, not on an empty "before".
+const start=Math.max(0,screens.findIndex(s=>s.shots[base.key]&&rounds.some(v=>s.shots[v.key])));
+let cur=0,round=null;
+
+$('title').textContent=D.title;$('summary').textContent=D.summary;
+if(D.state){$('state').hidden=false;$('state').className=D.state.kind;$('state').textContent=D.state.label}
+for(const l of D.links)$('links').append(el('a',{href:l.url,textContent:l.label,target:'_blank',rel:'noopener'}));
+for(const f of D.facts){const b=el('b');if(f.before!=null)b.append(el('s',{textContent:f.before}),el('i',{textContent:'→'}));b.append(String(f.now));$('facts').append(el('div',{},b,el('span',{textContent:f.label})))}
+for(const n of D.notes)$('notes').append(el('div',{},el('h2',{textContent:n.title}),el('ul',{},...n.items.map(x=>el('li',{textContent:x})))));
+$('notes').hidden=!D.notes.length;
+$('rail').ariaLabel=t.screens;$('prev').ariaLabel=t.prev;$('next').ariaLabel=t.next;$('toggle').ariaLabel=t.side;$('zoom').ariaLabel=t.zoom;$('zoom').firstChild.ariaLabel=t.close;
+
+const latest=s=>rounds.filter(v=>s.shots[v.key]).at(-1);
+let i=0;
+for(const f of D.flows)f.screens.forEach((s,k)=>{
+  const n=i++,li=el('li');
+  if(!k&&f.title)li.append(el('h3',{textContent:f.title}));
+  const b=el('button',{onclick:()=>go(n)},el('img',{src:s.shots[(latest(s)||base).key].src,alt:'',loading:'lazy'}),el('span',{},s.title,el('span',{className:'k '+s.kind,textContent:t[s.kind]})));
+  li.append(b);$('rail').firstChild.append(li)});
+const tabs=[...$('rail').querySelectorAll('button')];
+
+function body(shot,alt,empty){
+  if(!shot)return el('div',{className:'none',textContent:empty});
+  const b=el('button',{className:'shot',ariaLabel:t.zoom+': '+alt},el('img',{src:shot.src,alt}));
+  b.style.aspectRatio=shot.w+'/'+shot.h;
+  for(const[x,y,w,h]of shot.marks){const m=el('i');m.style.cssText=`left:${x}%;top:${y}%;width:${w}%;height:${h}%`;b.append(m)}
+  b.onclick=()=>{const im=$('zoom').querySelector('img');im.src=shot.src;im.alt=alt;$('zoom').showModal()};
+  return b}
+function show(side){$('pair').dataset.show=side;for(const b of $('toggle').children)b.ariaPressed=String(b.dataset.s===side)}
+function draw(){
+  const s=screens[cur],last=latest(s),v=round||last,A=document.querySelector('.before'),B=document.querySelector('.now');
+  $('kind').className='k '+s.kind;$('kind').textContent=t[s.kind];$('name').textContent=s.title;$('note').textContent=s.note;$('caveat').textContent=s.caveat;
+  $('count').textContent=`${cur+1} ${t.of} ${screens.length}`;$('prev').disabled=!cur;$('next').disabled=cur===screens.length-1;
+  for(const b of[$('prev'),$('next')])b.style.opacity=b.disabled?.35:1;
+  A.children[0].replaceChildren(el('span',{className:'name',textContent:base.label}));
+  A.children[1].replaceChildren(body(s.shots[base.key],base.label+': '+s.title,s.kind==='new'?t.noBefore:t.noBeforeShot));
+  const have=rounds.filter(r=>s.shots[r.key]);
+  B.children[0].replaceChildren(...have.length>1?have.map(r=>el('button',{textContent:r.label,ariaPressed:String(r===v),onclick:()=>{round=r;draw();document.querySelectorAll('.now .bar button')[have.indexOf(r)].focus()}})):[el('span',{className:'name',textContent:t.now})]);
+  B.children[0].ariaLabel=t.rounds;
+  B.children[1].replaceChildren(body(v&&s.shots[v.key],(v?v.label:t.now)+': '+s.title,s.kind==='removed'?t.gone:t.noNowShot));
+  B.children[2].textContent=have.length>1?v.note:'';
+  tabs.forEach((b,n)=>b.ariaCurrent=String(n===cur))}
+function go(n,push=true){
+  cur=Math.max(0,Math.min(screens.length-1,n));round=null;draw();show(screens[cur].kind==='removed'?'before':'now');
+  const r=$('rail'),b=tabs[cur],R=r.getBoundingClientRect(),q=b.getBoundingClientRect();
+  if(q.left<R.left||q.right>R.right)r.scrollLeft+=q.left-R.left-16;if(q.top<R.top||q.bottom>R.bottom)r.scrollTop+=q.top-R.top-40;
+  if(push)history.replaceState(null,'','#'+screens[cur].key)}
+function route(){const n=screens.findIndex(s=>'#'+s.key===location.hash);go(n<0?start:n,false)}
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+for(const b of $('toggle').children){b.textContent=t[b.dataset.s];b.onclick=()=>show(b.dataset.s)}
+$('zoom').onclick=()=>$('zoom').close();
+addEventListener('keydown',e=>{if($('zoom').open||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1)});
+addEventListener('hashchange',route);route();
+}
+</script>
+</body>
+</html>
