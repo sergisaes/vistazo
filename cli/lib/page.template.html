@@ -8,147 +8,235 @@
 {{FONT_LINK}}
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#17171a);--stage:light-dark(#f1f1f4,#202024);--ink:light-dark(#1b1b1f,#f2f2f4);--mut:light-dark(#5f5f69,#a9a9b4);--line:light-dark(#dcdce2,#38383f);
---accent:light-dark({{ACCENT}},{{ACCENT_DARK}});--new:light-dark(#1f7a1f,#7fd67a);--removed:light-dark(#b42318,#ff9a8a);--on:light-dark(#fff,#17171a)}
+--accent:light-dark({{ACCENT}},{{ACCENT_DARK}});--new:light-dark(#1f7a1f,#7fd67a);--removed:light-dark(#b42318,#ff9a8a);--tall:clamp(500px,calc(100vh - 250px),760px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 {{FONT}}system-ui,sans-serif;overflow-x:clip}
+html{scroll-padding-top:76px}
+body{margin:0;background:var(--stage);color:var(--ink);font:16px/1.5 {{FONT}}system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,p,ul,ol,figure{margin:0;padding:0}ul,ol{list-style:none}a{color:inherit;text-underline-offset:3px}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
-header,.notes{max-width:1360px;margin:auto;padding:20px 28px 16px}
-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 40px;align-items:end}
-h1{font-size:clamp(26px,2.6vw,34px);line-height:1.1;letter-spacing:-.02em;font-weight:600;text-wrap:balance}
-#summary{color:var(--mut);max-width:92ch;margin-top:6px}
-.meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:15px;align-items:center}
+.w{max-width:1360px;margin:auto;padding-inline:28px}
+header{background:var(--bg)}header .w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px 64px;padding-block:24px 22px}
+h1{font-size:clamp(28px,2.8vw,38px);line-height:1.1;letter-spacing:-.02em;font-weight:600;text-wrap:balance}
+#summary{color:var(--mut);margin-top:10px;max-width:54ch}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px;font-size:15px;align-items:center}
 #state{font-weight:600;padding:3px 12px;border-radius:99px;border:1.5px solid}
 #state.done{color:var(--new)}#state.review{color:var(--accent)}#state.draft{color:var(--mut);border-style:dashed}
-#facts{display:flex;gap:32px}#facts b{display:block;font-size:44px;line-height:1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
+#facts{display:flex;gap:32px;margin-top:18px}#facts:empty{display:none}#facts b{display:block;font-size:46px;line-height:1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
 #facts s{color:var(--mut);text-decoration:none;font-weight:400}#facts i{font-style:normal;color:var(--mut);font-weight:400;padding:0 8px;font-size:.7em}#facts span{color:var(--mut);font-size:15px}
-.stage{background:var(--stage);border-block:1px solid var(--line)}
-.in{max-width:1360px;margin:auto;display:grid;grid-template-columns:264px minmax(0,1fr)}
-#rail{padding:20px 12px 20px 28px;border-right:1px solid var(--line);overflow-y:auto;contain:size}
-#rail h3{font-size:14px;font-weight:600;color:var(--mut);margin:18px 0 6px;padding-left:8px}#rail li:first-child h3{margin-top:0}
-#rail button{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:center;width:100%;text-align:left;padding:6px 8px;border-radius:10px;line-height:1.25;font-size:15px}
-#rail button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
-#rail [aria-current=true]{background:var(--bg);box-shadow:0 0 0 1.5px var(--accent)}
-#rail img{width:34px;height:52px;object-fit:cover;object-position:top;border-radius:5px;border:1px solid var(--line);display:block}
-.k{display:block;font-size:13px;font-weight:600}.k.new{color:var(--new)}.k.changed{color:var(--accent)}.k.removed{color:var(--removed)}.k.same{color:var(--mut);font-weight:400}
-main{padding:20px 28px 28px}
-.top{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;max-width:900px;margin:0 auto 16px}
-h2{font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.01em}
-#note{margin-top:4px;max-width:58ch}#caveat{color:var(--mut);font-size:15px;margin-top:2px;max-width:62ch}
-.nav{display:flex;align-items:center;gap:6px;flex:none;color:var(--mut);font-size:15px;font-variant-numeric:tabular-nums}
-.nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:grid;place-items:center}.nav svg{width:18px}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:28px;max-width:900px;margin:auto}
-.side{display:grid;grid-template-rows:44px auto;justify-items:center;gap:10px;align-content:start}
-.bar{display:flex;align-items:center;gap:6px;font-weight:600;font-size:17px}
-.bar button{min-height:36px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--bg);font-size:15px;font-weight:500}
-.bar [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.shot{position:relative;display:block;cursor:zoom-in;border-radius:18px;height:clamp(500px,calc(100vh - 350px),760px);max-width:100%}
-.shot img{display:block;width:100%;height:100%;border-radius:18px;box-shadow:0 0 0 1px var(--line),0 10px 28px #0000001c}
+#what h2{font-size:19px;font-weight:600;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;margin-bottom:6px}#counts{display:flex;flex-wrap:wrap;gap:12px;font-size:15px}
+#what li>*{display:grid;grid-template-columns:1fr 18px;gap:12px;align-items:center;width:100%;text-align:left;padding:9px 0;border-top:1px solid var(--line);line-height:1.35}
+#what button:hover{color:var(--accent)}#what svg{width:16px;color:var(--mut)}
+.k{font-size:14px;font-weight:600}.k.new{color:var(--new)}.k.changed{color:var(--accent)}.k.removed{color:var(--removed)}.k.same{color:var(--mut);font-weight:400}
+#bar{position:sticky;top:0;z-index:5;background:var(--bg);border-block:1px solid var(--line)}
+#bar .w{display:flex;align-items:center;gap:8px 28px;min-height:52px}
+#tabs{display:flex;gap:4px;flex:none}#tabs button{min-height:52px;padding:0 12px;font-weight:500;color:var(--mut);border-block:3px solid transparent;white-space:nowrap}
+#tabs [aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+#hint{color:var(--mut);font-size:15px;margin-left:auto}#seen{color:var(--mut);font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}#hint[hidden]+#seen{margin-left:auto}
+#changes{display:grid;grid-template-columns:236px minmax(0,1fr);gap:0 28px}
+#rail{position:sticky;top:53px;align-self:start;max-height:calc(100vh - 53px);overflow-y:auto;padding:20px 4px 24px 2px}
+#rail h3{font-size:14px;font-weight:600;color:var(--mut);margin:16px 0 4px;padding-left:10px}#rail li:first-child h3{margin-top:0}
+#rail button{display:grid;grid-template-columns:1fr auto;gap:0 8px;width:100%;text-align:left;padding:6px 10px;border-radius:9px;line-height:1.3;font-size:15px}
+#rail button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}#rail [aria-current=true]{background:var(--bg);box-shadow:0 0 0 1.5px var(--accent)}
+#rail .k{grid-column:1;font-size:13px}#rail em{grid-area:1/2;font-style:normal;font-size:13px;color:var(--mut)}
+#list>section{background:var(--bg);border:1px solid var(--line);border-radius:16px;margin:20px 0;scroll-margin-top:69px}
+.h{display:flex;gap:20px;justify-content:space-between;padding:16px 20px}
+.h h2{font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.01em}.h p{max-width:64ch}.h .cav{color:var(--mut);font-size:15px}
+.v{display:flex;align-items:center;gap:8px;align-self:start;flex:none;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;cursor:pointer}.v input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+section.done .h p,section.done .pair,section.done .tog{display:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:4px 20px 26px}
+.side{display:flex;flex-direction:column;align-items:center;gap:10px}
+.rs{display:flex;align-items:center;gap:6px;min-height:36px;font-weight:600;font-size:17px}
+.rs button,.js button{min-height:36px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--bg);font-size:15px;font-weight:500;white-space:nowrap}
+[aria-pressed=true]{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important}
+.shot{position:relative;height:var(--tall);max-width:100%;border-radius:18px;user-select:none;-webkit-user-select:none}
+.shot>button:first-child{display:block;width:100%;height:100%;border-radius:18px;cursor:zoom-in}.can .shot>button:first-child{cursor:crosshair}
+.shot img{display:block;width:100%;height:100%;border-radius:18px;box-shadow:0 0 0 1px var(--line),0 8px 24px #00000017}
 .shot i{position:absolute;border:3px solid var(--accent);border-radius:10px;pointer-events:none}
-.none{display:grid;place-items:center;text-align:center;padding:24px;color:var(--mut);border:1.5px dashed var(--line);border-radius:18px;height:clamp(500px,calc(100vh - 350px),760px);aspect-ratio:.5;max-width:100%}
-.why{font-size:15px;color:var(--mut);text-align:center;max-width:38ch}
-#toggle{display:none}
-.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:28px 48px;padding-block:32px 56px}
-.notes h2{font-size:19px;margin-bottom:8px}.notes li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.shot i.sel{border-style:dashed;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.z{width:44px;height:44px;border-radius:50%;color:var(--mut);display:none;place-items:center;flex:none}.can .z{display:grid}.z:hover{background:var(--stage);color:var(--ink)}.z svg{width:18px}.pair .z{position:absolute;left:calc(100% + 4px);top:0}
+.none{display:grid;place-items:center;text-align:center;padding:24px;color:var(--mut);border:1.5px dashed var(--line);border-radius:18px;width:min(100%,320px);min-height:180px}
+.why{font-size:15px;color:var(--mut);text-align:center;max-width:42ch}.why:empty{display:none}
+.tog{display:none}
+#walk{padding-block:20px 28px}.wt{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;min-height:44px;margin-bottom:14px}.js{display:flex;flex-wrap:wrap;gap:6px}
+.nav{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--mut);font-size:15px}.nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:grid;place-items:center}.nav svg{width:18px}
+#strip{display:flex;gap:28px;overflow-x:auto;scroll-snap-type:x proximity;padding:3px 3px 16px;overscroll-behavior-x:contain}
+#strip>li{flex:none;width:calc(var(--tall)*.5);max-width:82vw;scroll-snap-align:start;display:flex;flex-direction:column;gap:12px}
+#strip .shot{height:auto;width:100%}.cap{display:flex;gap:10px;align-items:center;min-height:46px;line-height:1.3;font-size:17px}.cap h3{font-size:17px;font-weight:600;flex:1}.cap span{color:var(--mut);font-variant-numeric:tabular-nums}#strip p{color:var(--mut);font-size:15px}
+#strip .none{width:100%;aspect-ratio:.5;margin:0}#strip .never .none{aspect-ratio:auto}
+#notes{background:var(--bg);border-top:1px solid var(--line)}#notes .w{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:28px 48px;padding-block:32px 56px}
+#notes h2{font-size:19px;margin-bottom:8px;font-weight:600}#notes li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
 dialog{border:0;padding:0;background:none;max-width:100vw;max-height:100vh;margin:auto}dialog::backdrop{background:#000000d9}
 dialog button{display:block;cursor:zoom-out}dialog img{display:block;max-width:96vw;max-height:96vh;border-radius:14px}
-@media(max-width:900px){
-header{grid-template-columns:1fr;padding:20px 16px 16px}#facts{margin-top:8px}#facts b{font-size:36px}
-.in{grid-template-columns:minmax(0,1fr)}
-#rail{border:0;border-bottom:1px solid var(--line);padding:10px 16px;contain:none;overflow-x:auto}
-#rail ol{display:flex;gap:6px}#rail li{flex:none}#rail h3{display:none}#rail button{width:auto;max-width:200px}
-main{padding:16px}.notes{padding-inline:16px}}
-@media(max-width:620px){
-.pair{grid-template-columns:minmax(0,1fr)}.top{margin-bottom:10px;flex-direction:column-reverse;gap:6px}.nav{width:100%}#count{margin-right:auto}h2{font-size:21px}
-#toggle{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:3px;margin-bottom:12px}
-#toggle button{min-height:44px;border-radius:9px;font-weight:600}#toggle [aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.side{grid-template-rows:auto}.pair[data-show=now] .before,.pair[data-show=before] .now{display:none}.name{display:none}.bar:not(:has(button)){display:none}
-.shot,.none{height:clamp(420px,calc(100vh - 210px),680px)}}
+@media(max-width:1000px){#changes{grid-template-columns:minmax(0,1fr)}#rail{display:none}#hint{display:none}#hint+#seen{margin-left:auto}header .w{gap:24px 36px}}
+@media(max-width:760px){.w{padding-inline:16px}header .w{grid-template-columns:minmax(0,1fr)}
+#bar .w{padding-inline:8px}#tabs{overflow-x:auto;flex:1}#seen{display:none}#list{margin-inline:-6px}
+.h{padding:14px 14px 10px;gap:10px}.h h2{font-size:20px}.pair{grid-template-columns:minmax(0,1fr);padding:0 14px 20px}
+.tog{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;padding:3px;margin:0 14px 12px}.tog button{min-height:44px;border-radius:9px;font-weight:600}
+[data-show=now] .b,[data-show=before] .n{display:none}.pair .z{display:none!important}.rs:not(:has(button)){display:none}.nav{margin-left:0}}
 </style>
 </head>
 <body>
-<header>
-<div><h1 id="title"></h1><p id="summary"></p><div class="meta"><span id="state" hidden></span><span id="links" class="meta" style="margin:0"></span></div></div>
-<div id="facts"></div>
-</header>
-<div class="stage"><div class="in">
-<nav id="rail"><ol></ol></nav>
+<header><div class="w">
+<div><h1 id="title"></h1><p id="summary"></p><div id="facts"></div><div class="meta"><span id="state" hidden></span><span id="links" class="meta" style="margin:0"></span></div></div>
+<div id="what"><h2><span id="whatT"></span><span id="counts"></span></h2><ul></ul></div>
+</div></header>
+<div id="bar"><div class="w"><div id="tabs" role="tablist"></div><span id="hint" hidden></span><span id="seen"></span></div></div>
 <main>
-<div class="top"><div aria-live="polite"><span class="k" id="kind"></span><h2 id="name"></h2><p id="note"></p><p id="caveat"></p></div>
-<div class="nav"><span id="count"></span>
-<button id="prev"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 6 9l5 5"/></svg></button>
-<button id="next"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 5 5-5 5"/></svg></button></div></div>
-<div id="toggle" role="group"><button data-s="before"></button><button data-s="now"></button></div>
-<div class="pair" id="pair" data-show="now">
-<section class="side before"><div class="bar"></div><div class="body"></div><p class="why"></p></section>
-<section class="side now"><div class="bar"></div><div class="body"></div><p class="why"></p></section>
-</div>
+<div id="changes" class="w" role="tabpanel"><nav id="rail"><ol></ol></nav><div id="list"></div></div>
+<div id="walk" class="w" role="tabpanel" hidden><div class="wt"><div class="js" role="group"></div><p id="jn"></p><div class="nav"><span id="count"></span><button id="prev"></button><button id="next"></button></div></div><ol id="strip" tabindex="0"></ol></div>
 </main>
-</div></div>
-<section class="notes" id="notes"></section>
+<footer id="notes"><div class="w"></div></footer>
 <dialog id="zoom"><button><img alt=""></button></dialog>
 <script type="application/json" id="data">{{DATA}}</script>
 <script>
 {
 const D=JSON.parse(document.getElementById('data').textContent),t=D.t,$=i=>document.getElementById(i);
-const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!=null));return e};
+const icon=(...ds)=>{const n='http://www.w3.org/2000/svg',s=document.createElementNS(n,'svg');for(const[k,v]of Object.entries({viewBox:'0 0 18 18',fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true}))s.setAttribute(k,v);for(const d of ds){const p=document.createElementNS(n,'path');p.setAttribute('d',d);s.append(p)}return s};
+const RIGHT='m7 4 5 5-5 5',LEFT='M11 4 6 9l5 5',BIG='M11 3h4v4M7 15H3v-4M15 3l-5 5M3 15l5-5';
 const screens=D.flows.flatMap(f=>f.screens),base=D.versions[0],rounds=D.versions.slice(1);
-// With no screen in the link, open on the first real comparison, not on an empty "before".
-const start=Math.max(0,screens.findIndex(s=>s.shots[base.key]&&rounds.some(v=>s.shots[v.key])));
-let cur=0,round=null;
+const smooth=()=>matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth';
+let view='changes',J=0,ca=null,mode=false,threads=[],composing=null;
 
+/* ---------- Top: what changed ---------- */
 $('title').textContent=D.title;$('summary').textContent=D.summary;
 if(D.state){$('state').hidden=false;$('state').className=D.state.kind;$('state').textContent=D.state.label}
 for(const l of D.links)$('links').append(el('a',{href:l.url,textContent:l.label,target:'_blank',rel:'noopener'}));
 for(const f of D.facts){const b=el('b');if(f.before!=null)b.append(el('s',{textContent:f.before}),el('i',{textContent:'→'}));b.append(String(f.now));$('facts').append(el('div',{},b,el('span',{textContent:f.label})))}
-for(const n of D.notes)$('notes').append(el('div',{},el('h2',{textContent:n.title}),el('ul',{},...n.items.map(x=>el('li',{textContent:x})))));
+$('whatT').textContent=t.what;
+for(const k of['changed','new','removed','same']){const n=screens.filter(s=>s.kind===k).length;if(n)$('counts').append(el('span',{className:'k '+k,textContent:n+' '+t.counts[k][n===1?0:1]}))}
+for(const c of D.changes)$('what').querySelector('ul').append(el('li',{},c.screen?el('button',{onclick:()=>goScreen(c.screen)},c.text,icon(RIGHT)):el('p',{textContent:c.text})));
+for(const n of D.notes)$('notes').firstChild.append(el('div',{},el('h2',{textContent:n.title}),el('ul',{},...n.items.map(x=>el('li',{textContent:x})))));
 $('notes').hidden=!D.notes.length;
-$('rail').ariaLabel=t.screens;$('prev').ariaLabel=t.prev;$('next').ariaLabel=t.next;$('toggle').ariaLabel=t.side;$('zoom').ariaLabel=t.zoom;$('zoom').firstChild.ariaLabel=t.close;
 
-const latest=s=>rounds.filter(v=>s.shots[v.key]).at(-1);
-let i=0;
-for(const f of D.flows)f.screens.forEach((s,k)=>{
-  const n=i++,li=el('li');
-  if(!k&&f.title)li.append(el('h3',{textContent:f.title}));
-  const b=el('button',{onclick:()=>go(n)},el('img',{src:s.shots[(latest(s)||base).key].src,alt:'',loading:'lazy'}),el('span',{},s.title,el('span',{className:'k '+s.kind,textContent:t[s.kind]})));
-  li.append(b);$('rail').firstChild.append(li)});
-const tabs=[...$('rail').querySelectorAll('button')];
+/* ---------- A screenshot: click to comment, drag to mark, button to enlarge ---------- */
+const info={}; // id → words for whoever reads the comment outside the page
+let walking=false;
+function shotEl(shot,id,title,side){
+  info[id]={label:title+', '+side,file:shot.file};
+  const alt=side+': '+title,main=el('button',{},el('img',{src:shot.src,alt,loading:'lazy',draggable:false,width:shot.w,height:shot.h}));
+  const box=el('div',{className:'shot'},main);box.dataset.shot=id;box.style.aspectRatio=shot.w+'/'+shot.h;
+  for(const m of shot.marks)box.append(rect(m));
+  const zoom=()=>{const im=$('zoom').querySelector('img');im.src=shot.src;im.alt=alt;$('zoom').showModal()};
+  box.z=el('button',{className:'z',ariaLabel:t.zoom+': '+alt,onclick:zoom},icon(BIG));if(!walking)box.append(box.z);
+  let from=null,sel=null,dragged=false;
+  const pct=e=>{const r=box.getBoundingClientRect();return[Math.min(100,Math.max(0,(e.clientX-r.left)/r.width*100)),Math.min(100,Math.max(0,(e.clientY-r.top)/r.height*100))]};
+  main.onpointerdown=e=>{dragged=false;if(ca?.areas&&e.pointerType==='mouse'&&!e.button){from=[e.clientX,e.clientY,...pct(e)];main.setPointerCapture(e.pointerId)}};
+  main.onpointermove=e=>{if(!from||!dragged&&Math.hypot(e.clientX-from[0],e.clientY-from[1])<10)return;
+    dragged=true;const[x,y]=pct(e),m=[Math.min(x,from[2]),Math.min(y,from[3]),Math.abs(x-from[2]),Math.abs(y-from[3])];clearSel();sel=rect(m,'sel');sel.m=m;box.append(sel)};
+  main.onpointerup=()=>{from=null;if(sel){const m=sel.m;sel=null;compose(id,m)}};
+  main.onpointercancel=()=>{from=null;sel=null;dragged=false;clearSel()};
+  main.onclick=e=>{if(dragged){dragged=false;return}if(!ca)return zoom();compose(id,e.detail?pct(e):[50,40])};
+  return box}
+const rect=([x,y,w,h],c='')=>{const m=el('i',{className:c});m.style.cssText=`left:${x}%;top:${y}%;width:${w}%;height:${h}%`;return m};
+const clearSel=()=>document.querySelectorAll('.sel').forEach(e=>e.remove());
 
-function body(shot,alt,empty){
-  if(!shot)return el('div',{className:'none',textContent:empty});
-  const b=el('button',{className:'shot',ariaLabel:t.zoom+': '+alt},el('img',{src:shot.src,alt}));
-  b.style.aspectRatio=shot.w+'/'+shot.h;
-  for(const[x,y,w,h]of shot.marks){const m=el('i');m.style.cssText=`left:${x}%;top:${y}%;width:${w}%;height:${h}%`;b.append(m)}
-  b.onclick=()=>{const im=$('zoom').querySelector('img');im.src=shot.src;im.alt=alt;$('zoom').showModal()};
-  return b}
-function show(side){$('pair').dataset.show=side;for(const b of $('toggle').children)b.ariaPressed=String(b.dataset.s===side)}
-function draw(){
-  const s=screens[cur],last=latest(s),v=round||last,A=document.querySelector('.before'),B=document.querySelector('.now');
-  $('kind').className='k '+s.kind;$('kind').textContent=t[s.kind];$('name').textContent=s.title;$('note').textContent=s.note;$('caveat').textContent=s.caveat;
-  $('count').textContent=`${cur+1} ${t.of} ${screens.length}`;$('prev').disabled=!cur;$('next').disabled=cur===screens.length-1;
-  for(const b of[$('prev'),$('next')])b.style.opacity=b.disabled?.35:1;
-  A.children[0].replaceChildren(el('span',{className:'name',textContent:base.label}));
-  A.children[1].replaceChildren(body(s.shots[base.key],base.label+': '+s.title,s.kind==='new'?t.noBefore:t.noBeforeShot));
-  const have=rounds.filter(r=>s.shots[r.key]);
-  B.children[0].replaceChildren(...have.length>1?have.map(r=>el('button',{textContent:r.label,ariaPressed:String(r===v),onclick:()=>{round=r;draw();document.querySelectorAll('.now .bar button')[have.indexOf(r)].focus()}})):[el('span',{className:'name',textContent:t.now})]);
-  B.children[0].ariaLabel=t.rounds;
-  B.children[1].replaceChildren(body(v&&s.shots[v.key],(v?v.label:t.now)+': '+s.title,s.kind==='removed'?t.gone:t.noNowShot));
-  B.children[2].textContent=have.length>1?v.note:'';
-  tabs.forEach((b,n)=>b.ariaCurrent=String(n===cur))}
-function go(n,push=true){
-  cur=Math.max(0,Math.min(screens.length-1,n));round=null;draw();show(screens[cur].kind==='removed'?'before':'now');
-  const r=$('rail'),b=tabs[cur],R=r.getBoundingClientRect(),q=b.getBoundingClientRect();
-  if(q.left<R.left||q.right>R.right)r.scrollLeft+=q.left-R.left-16;if(q.top<R.top||q.bottom>R.bottom)r.scrollTop+=q.top-R.top-40;
-  if(push)history.replaceState(null,'','#'+screens[cur].key)}
-function route(){const n=screens.findIndex(s=>'#'+s.key===location.hash);go(n<0?start:n,false)}
-$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
-for(const b of $('toggle').children){b.textContent=t[b.dataset.s];b.onclick=()=>show(b.dataset.s)}
-$('zoom').onclick=()=>$('zoom').close();
-addEventListener('keydown',e=>{if($('zoom').open||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1)});
-addEventListener('hashchange',route);route();
+/* ---------- Changes: every screen, before and now ---------- */
+const S={};
+const seenKey='vistazo:'+location.pathname,sign=s=>Object.values(s.shots).map(x=>x.src).join();
+let seen={};try{seen=JSON.parse(localStorage.getItem(seenKey))||{}}catch{}
+function section(s){
+  const have=rounds.filter(r=>s.shots[r.key]),st={s,round:have.at(-1)};S[s.key]=st;
+  const before=el('div',{className:'side b'},el('div',{className:'rs',textContent:base.label}),s.shots[base.key]?shotEl(s.shots[base.key],s.key+'/'+base.key,s.title,base.label):el('div',{className:'none',textContent:s.kind==='new'?t.noBefore:t.noBeforeShot}));
+  const now=el('div',{className:'side n'}),pair=el('div',{className:'pair'},before,now),tog=el('div',{className:'tog',role:'group',ariaLabel:t.side});
+  st.set=r=>{st.round=r;const v=r||rounds.at(-1);
+    now.replaceChildren(el('div',{className:'rs',role:'group',ariaLabel:t.rounds},...have.length>1?have.map(h=>el('button',{textContent:h.label,ariaPressed:String(h===r),onclick:()=>{st.set(h);now.querySelectorAll('.rs button')[have.indexOf(h)].focus();place()}})):[t.now]),
+      r?shotEl(s.shots[r.key],s.key+'/'+r.key,s.title,have.length>1?v.label:t.now):el('div',{className:'none',textContent:s.kind==='removed'?t.gone:t.noNowShot}),
+      el('p',{className:'why',textContent:have.length>1?v.note:''}))};
+  st.show=x=>{pair.dataset.show=x;for(const b of tog.children)b.ariaPressed=String(b.dataset.x===x);place()};
+  for(const x of['before','now']){const b=el('button',{textContent:t[x],onclick:()=>st.show(x)});b.dataset.x=x;tog.append(b)}
+  const check=el('input',{type:'checkbox',id:'v-'+s.key,checked:seen[s.key]===sign(s)});
+  check.onchange=()=>{if(check.checked)seen[s.key]=sign(s);else delete seen[s.key];try{localStorage.setItem(seenKey,JSON.stringify(seen))}catch{}mark();if(check.checked)st.sec.scrollIntoView({block:'nearest'})};
+  st.sec=el('section',{id:s.key},el('div',{className:'h'},el('div',{},el('span',{className:'k '+s.kind,textContent:t[s.kind]}),el('h2',{textContent:s.title}),s.note?el('p',{textContent:s.note}):null,s.caveat?el('p',{className:'cav',textContent:s.caveat}):null),el('label',{className:'v'},check,t.viewed)),tog,pair);
+  st.set(st.round);st.check=check;$('list').append(st.sec);
+  return st}
+$('rail').ariaLabel=t.screens;
+for(const f of D.flows)f.screens.forEach((s,k)=>{const st=section(s);
+  st.tab=el('button',{onclick:()=>goScreen(s.key)},s.title,el('span',{className:'k '+s.kind,textContent:t[s.kind]}),st.badge=el('em'));
+  $('rail').firstChild.append(el('li',{},!k&&f.title?el('h3',{textContent:f.title}):null,st.tab))});
+function mark(){let n=0;for(const st of Object.values(S)){const d=st.check.checked;n+=d;st.sec.classList.toggle('done',d);
+    const c=mode?threads.filter(x=>!x.resolved&&x.anchor.startsWith(st.s.key+'/')).length:0;st.badge.textContent=[c?c+' '+t.open:'',d?'✓':''].filter(Boolean).join(' ')}
+  $('seen').textContent=`${n} ${t.of} ${screens.length} ${t.seen}`;place()}
+function spy(){if(view!=='changes')return;let cur=screens[0].key;for(const s of screens)if(S[s.key].sec.getBoundingClientRect().top<innerHeight*.4)cur=s.key;
+  for(const s of screens){const b=S[s.key].tab,on=String(s.key===cur);if(b.ariaCurrent!==on){b.ariaCurrent=on;if(on==='true'){const r=$('rail'),q=b.getBoundingClientRect(),R=r.getBoundingClientRect();if(q.top<R.top||q.bottom>R.bottom)r.scrollTop+=q.top-R.top-R.height/2}}}}
+addEventListener('scroll',spy,{passive:true});
+
+/* ---------- The whole function, as it was and as it is ---------- */
+const TABS=[['changes',t.tabChanges],...D.journeys.length?[['before',t.tabBefore],['now',t.tabNow]]:[]];
+for(const[k,l]of TABS){const b=el('button',{role:'tab',textContent:l,onclick:()=>show(k,J,true)});b.dataset.v=k;$('tabs').append(b)}
+D.journeys.forEach((j,i)=>document.querySelector('.js').append(el('button',{textContent:j.title,onclick:()=>show(view,i,true)})));
+document.querySelector('.js').hidden=D.journeys.length<2;
+$('prev').append(icon(LEFT));$('prev').ariaLabel=t.prev;$('next').append(icon(RIGHT));$('next').ariaLabel=t.next;
+const strip=$('strip');
+function walk(){const j=D.journeys[J],steps=j[view];
+  [...document.querySelector('.js').children].forEach((b,i)=>b.ariaPressed=String(i===J));
+  $('jn').textContent=view==='before'?j.noteBefore:j.noteNow;strip.ariaLabel=`${view==='before'?t.tabBefore:t.tabNow}: ${j.title}`;
+  walking=true;
+  strip.replaceChildren(...steps.map((x,i)=>{const b=x.shot&&shotEl(x.shot,x.id,x.title,view==='before'?base.label:t.now);
+    return el('li',{},el('div',{className:'cap'},el('span',{textContent:i+1}),el('h3',{textContent:x.title}),b?b.z:null),b||el('div',{className:'none',textContent:x.note||x.title}),b&&x.note?el('p',{textContent:x.note}):null)}));walking=false;
+  if(!steps.length)strip.append(el('li',{className:'never'},el('div',{className:'none',textContent:t.couldNot})));document.querySelector('.nav').hidden=!steps.length;
+  strip.scrollLeft=0;count()}
+const at=()=>{const k=[...strip.children],x=strip.scrollLeft;if(x+strip.clientWidth>=strip.scrollWidth-2&&x>2)return k.length-1;let b=0;k.forEach((c,i)=>{if(c.offsetLeft-k[0].offsetLeft<=x+8)b=i});return b};
+function count(){const n=D.journeys[J][view].length;$('count').textContent=n+' '+t.screens.toLowerCase();
+  const end=strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-2;$('prev').disabled=strip.scrollLeft<3;$('next').disabled=end;for(const b of[$('prev'),$('next')])b.style.opacity=b.disabled?.35:1}
+function step(d){const k=[...strip.children],s0=k[0].offsetLeft,x=strip.scrollLeft;const g=d>0?k.find(c=>c.offsetLeft-s0>x+8):k.findLast(c=>c.offsetLeft-s0<x-8);if(g)strip.scrollTo({left:g.offsetLeft-s0,behavior:smooth()})}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+let raf=0;strip.addEventListener('scroll',()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{count();place()})},{passive:true});
+
+/* ---------- Moving around; every screen and every tab has its own link ---------- */
+function hash(h){history.replaceState(null,'','#'+h)}
+function show(v,j=J,user=false){const was=view;view=v;J=j;clearSel();
+  $('changes').hidden=v!=='changes';$('walk').hidden=v==='changes';
+  for(const b of $('tabs').children)b.ariaSelected=String(b.dataset.v===v);
+  if(v!=='changes')walk();
+  if(user){if(scrollY>$('bar').offsetTop||was!==v)scrollTo({top:Math.min(scrollY,document.querySelector('header').offsetHeight)});hash(v==='changes'?v:v+'-'+D.journeys[J].key)}
+  spy();place()}
+function goScreen(k,push=true){if(view!=='changes')show('changes');S[k].sec.scrollIntoView({behavior:push?smooth():'auto'});if(push)hash(k)}
+function route(){const h=location.hash.slice(1),m=/^(before|now)-(.+)$/.exec(h),i=m?D.journeys.findIndex(j=>j.key===m[2]):-1;
+  if(i>=0){show(m[1],i);scrollTo(0,document.querySelector('header').offsetHeight)}else{show('changes');if(S[h])goScreen(h,false)}}
+addEventListener('hashchange',route);
+addEventListener('keydown',e=>{if(view==='changes'||$('zoom').open||e.altKey||e.ctrlKey||e.metaKey||e.target===strip)return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
+$('zoom').firstChild.ariaLabel=t.close;$('zoom').onclick=()=>$('zoom').close();
+
+/* ---------- Comments: claude.ai keeps and draws them, the page says where they go ----------
+   A comment hangs from "screen/version@x,y" (or x,y,w,h) in percent of the screenshot, so it
+   stays on its version when a newer one is published. */
+const one=n=>Math.round(n*10)/10;
+const parse=a=>{const m=/^(.+)@([\d.]+),([\d.]+)(?:,([\d.]+),([\d.]+))?$/.exec(a);return m&&{id:m[1],at:m.slice(2).filter(x=>x!=null).map(Number)}};
+function point(a){const p=parse(a);if(!p)return null;
+  const box=[...document.querySelectorAll('[data-shot]')].find(e=>e.dataset.shot===p.id&&e.offsetParent);if(!box)return null;
+  const r=box.getBoundingClientRect(),x=r.left+(p.at[0]+(p.at[2]||0))/100*r.width,y=r.top+p.at[1]/100*r.height;
+  if(strip.contains(box)){const q=strip.getBoundingClientRect();if(x<q.left||x>q.right)return null}
+  return{x:x+scrollX,y:y+scrollY}}
+function place(){if(!ca)return;const map={};
+  document.querySelectorAll('.th').forEach(e=>e.remove());
+  for(const x of threads){const p=point(x.anchor);if(!p)continue;map[x.id]=p;const q=parse(x.anchor);
+    if(q.at.length===4&&!x.resolved)[...document.querySelectorAll('[data-shot]')].find(e=>e.dataset.shot===q.id&&e.offsetParent).append(rect(q.at,'th'))}
+  if(composing)map.composer=point(composing);
+  try{ca.placed(map)}catch{}}
+const words=id=>{const i=info[id];return{label:i.label.slice(0,60),detail:`Screenshot ${id}, file ${i.file}`.slice(0,250)}};
+async function compose(id,m){const a=id+'@'+m.map(one).join();composing=a;
+  try{const r=await ca.compose(a,point(a),{...words(id),area:m.length===4});if(!r.opened){composing=null;clearSel()}}catch{composing=null;clearSel()}}
+function findShot(id){const s=screens.find(s=>id.startsWith(s.key+'/'));
+  if(s){const st=S[s.key],v=id.slice(s.key.length+1);show('changes');if(st.check.checked){st.check.checked=false;delete seen[s.key];mark()}
+    const r=rounds.find(r=>r.key===v);if(r&&s.shots[v]&&r!==st.round)st.set(r);st.show(v===base.key?'before':'now');st.sec.scrollIntoView();return}
+  for(const[i,j]of D.journeys.entries())for(const v of['before','now']){const n=j[v].findIndex(x=>x.id===id);if(n>=0){show(v,i);strip.scrollLeft=strip.children[n].offsetLeft-strip.children[0].offsetLeft;strip.scrollIntoView({block:'center'});return}}}
+async function comments(){
+  const c=await window.claude?.use?.('comments').catch(()=>null);if(!c?.customAnchors)return;
+  try{ca=await c.customAnchors({
+    mode:on=>{mode=on;if(!on){threads=[];document.querySelectorAll('.th').forEach(e=>e.remove())}mark()},
+    threads:l=>{threads=l;mark()},
+    reveal:id=>{const x=threads.find(x=>x.id===id),p=x&&parse(x.anchor);if(p){findShot(p.id);place()}},
+    composing:open=>{if(!open){composing=null;clearSel()}},
+    move:(_,at)=>{const box=document.elementsFromPoint(at.x-scrollX,at.y-scrollY).map(e=>e.closest('[data-shot]')).find(Boolean);if(!box)return null;
+      const r=box.getBoundingClientRect(),id=box.dataset.shot;return{anchor:`${id}@${one((at.x-scrollX-r.left)/r.width*100)},${one((at.y-scrollY-r.top)/r.height*100)}`,at,...words(id)}}})}catch{return}
+  document.body.classList.add('can');$('hint').hidden=false;$('hint').textContent=matchMedia('(hover:hover)').matches?t.hint:t.hintTap;place()}
+new ResizeObserver(()=>place()).observe(document.body);
+for(const s of screens)S[s.key].show(s.kind==='removed'?'before':'now');
+mark();route();comments();
 }
 </script>
 </body>

@@ -49,3 +49,24 @@ test("builds a folder with the cropped images", async () => {
   const m = await sharp(path.join(dir, "out", r.files[1])).metadata();
   assert.deepEqual([m.width, m.height], [100, 180]);
 });
+
+test("journeys: reuse the screens, in order, and give every screenshot a lasting name", () => {
+  const base = one({ shots: { before: "b.png", now: "n.png" } });
+  const r = normalizeReview({ ...base, changes: [{ text: "x", screen: "a" }], journeys: [{ key: "j", before: [{ screen: "a" }], now: [{ screen: "a" }, { key: "photo", title: "Photo", shot: "p.png" }, { title: "Sign" }] }] });
+  assert.deepEqual(r.journeys[0].before.map((s: { id: string }) => s.id), ["a/before"]);
+  assert.deepEqual(r.journeys[0].now.map((s: { id?: string }) => s.id), ["a/now", "j.now.photo", undefined]);
+  assert.throws(() => normalizeReview({ ...base, journeys: [{ key: "j", now: [{ screen: "zz" }] }] }), /no screen "zz"/);
+  assert.throws(() => normalizeReview({ ...base, journeys: [{ key: "j", now: [{ title: "Photo", shot: "p.png" }] }] }), /its own "key"/);
+  assert.throws(() => normalizeReview({ ...base, changes: [{ text: "x", screen: "zz" }] }), /no screen "zz"/);
+});
+
+test("what is under a mask does not reach the page", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "vistazo-page-"));
+  await sharp({ create: { width: 100, height: 200, channels: 3, background: "#ff0000" } }).png().toFile(path.join(dir, "n.png"));
+  const file = path.join(dir, "review.json");
+  await writeFile(file, JSON.stringify(one({ shots: { now: { src: "n.png", mask: [[0, 0, 100, 100]] } } })));
+  const r = await buildPage(file, path.join(dir, "out"));
+  const { data, info } = await sharp(path.join(dir, "out", r.files[1])).raw().toBuffer({ resolveWithObject: true });
+  const at = (y: number) => data[(y * info.width + 50) * info.channels];
+  assert.ok(at(50) < 160 && at(150) > 240);
+});

@@ -9,8 +9,22 @@ import { imageSize } from "./core.mjs";
 const KINDS = ["new", "changed", "same", "removed"];
 const KEY = /^[a-z0-9][a-z0-9-]*$/;
 const TEXT = {
-  en: { before: "Before", now: "Now", new: "New", changed: "Changed", same: "Same", removed: "Removed", noBefore: "This screen did not exist", noBeforeShot: "No screenshot of the old screen", noNowShot: "No screenshot of the new screen", gone: "This screen is gone", rounds: "Rounds", prev: "Previous screen", next: "Next screen", screens: "Screens", zoom: "Enlarge", close: "Close", of: "of", side: "Version shown" },
-  es: { before: "Antes", now: "Ahora", new: "Nueva", changed: "Cambia", same: "Igual", removed: "Eliminada", noBefore: "Esta pantalla no existía", noBeforeShot: "Sin captura de la pantalla anterior", noNowShot: "Sin captura de la pantalla nueva", gone: "Esta pantalla desaparece", rounds: "Rondas", prev: "Pantalla anterior", next: "Pantalla siguiente", screens: "Pantallas", zoom: "Ampliar", close: "Cerrar", of: "de", side: "Versión que se ve" },
+  en: {
+    before: "Before", now: "Now", new: "New", changed: "Changed", same: "Same", removed: "Removed",
+    counts: { changed: ["changed", "changed"], new: ["new", "new"], removed: ["removed", "removed"], same: ["same", "same"] },
+    what: "What changes", tabChanges: "Changes", tabBefore: "How it was", tabNow: "How it is now",
+    noBefore: "This screen did not exist", noBeforeShot: "No screenshot of the old screen", noNowShot: "No screenshot of the new screen", gone: "This screen is gone", couldNot: "This could not be done before",
+    rounds: "Rounds", prev: "Previous", next: "Next", screens: "Screens", zoom: "Enlarge", close: "Close", of: "of", side: "Version shown", viewed: "Viewed", seen: "viewed", comment: "Comment here",
+    hint: "Click a screenshot to comment. Drag to mark an area.", hintTap: "Tap a screenshot to comment.", open: "comments",
+  },
+  es: {
+    before: "Antes", now: "Ahora", new: "Nueva", changed: "Cambia", same: "Igual", removed: "Eliminada",
+    counts: { changed: ["cambia", "cambian"], new: ["nueva", "nuevas"], removed: ["eliminada", "eliminadas"], same: ["igual", "iguales"] },
+    what: "Qué cambia", tabChanges: "Cambios", tabBefore: "Función de antes", tabNow: "Función de ahora",
+    noBefore: "Esta pantalla no existía", noBeforeShot: "Sin captura de la pantalla anterior", noNowShot: "Sin captura de la pantalla nueva", gone: "Esta pantalla desaparece", couldNot: "Antes no se podía hacer",
+    rounds: "Rondas", prev: "Anterior", next: "Siguiente", screens: "Pantallas", zoom: "Ampliar", close: "Cerrar", of: "de", side: "Versión que se ve", viewed: "Visto", seen: "vistas", comment: "Comentar aquí",
+    hint: "Haz clic en una captura para comentar. Arrastra para marcar una zona.", hintTap: "Toca una captura para comentar.", open: "comentarios",
+  },
 };
 
 const fail = (m) => {
@@ -33,6 +47,7 @@ export function normalizeReview(r) {
     note: f.note || "",
     screens: (f.screens || []).map((s) => {
       if (!KEY.test(s.key || "")) fail(`screen key "${s.key}": use lowercase letters, digits and hyphens (it goes in the link)`);
+      if (/^(changes$|before-|now-|comment)/.test(s.key)) fail(`screen key "${s.key}" is reserved`);
       if (seen.has(s.key)) fail(`screen "${s.key}" is there twice`);
       seen.add(s.key);
       const shots = {};
@@ -52,6 +67,36 @@ export function normalizeReview(r) {
     }),
   }));
   if (!seen.size) fail("no screens");
+  const screens = Object.fromEntries(flows.flatMap((f) => f.screens).map((s) => [s.key, s]));
+  const changes = (r.changes || []).map((c) => (typeof c === "string" ? { text: c } : c));
+  for (const c of changes) if (c.screen && !screens[c.screen]) fail(`"changes": there is no screen "${c.screen}"`);
+  // The whole function, start to end, as it was and as it is. A step is a screen of the
+  // review, a screenshot of its own, or only words.
+  const names = new Set();
+  const journeys = (r.journeys || []).map((j) => {
+    if (!KEY.test(j.key || "") || names.has(j.key)) fail(`journey key "${j.key}": lowercase letters, digits and hyphens, once each`);
+    names.add(j.key);
+    const side = (name) => {
+      const stepKeys = new Set();
+      return (j[name] || []).map((st) => {
+        if (st.screen) {
+          const s = screens[st.screen] || fail(`journey "${j.key}": there is no screen "${st.screen}"`);
+          const version = name === "before" ? base : ids.slice(1).filter((k) => s.shots[k]).at(-1);
+          if (!s.shots[version]) fail(`journey "${j.key}": screen "${st.screen}" has no "${name}" screenshot`);
+          return { title: st.title || s.title, note: st.note || "", id: `${s.key}/${version}`, shot: s.shots[version] };
+        }
+        if (!st.title) fail(`journey "${j.key}": a step has no title`);
+        if (!st.shot) return { title: st.title, note: st.note || "" };
+        // Comments hang from this name: it must not depend on the position.
+        if (!KEY.test(st.key || "") || stepKeys.has(st.key)) fail(`journey "${j.key}", step "${st.title}": needs its own "key"`);
+        stepKeys.add(st.key);
+        return { title: st.title, note: st.note || "", id: `${j.key}.${name}.${st.key}`, shot: typeof st.shot === "string" ? { src: st.shot } : st.shot };
+      });
+    };
+    const out = { key: j.key, title: j.title || j.key, noteBefore: j.noteBefore || "", noteNow: j.noteNow || "", before: side("before"), now: side("now") };
+    if (!out.now.length && !out.before.length) fail(`journey "${j.key}" is empty`);
+    return out;
+  });
   for (const l of r.links || []) if (!/^https:\/\//.test(l.url || "")) fail(`link "${l.label}": only https`);
   const { accent, accentDark, font } = r.theme || {};
   for (const c of [accent, accentDark]) if (c && !/^#[0-9a-f]{6}$/i.test(c)) fail(`"theme": ${c} is not a #rrggbb color`);
@@ -65,6 +110,8 @@ export function normalizeReview(r) {
     facts: r.facts || [],
     links: r.links || [],
     notes: r.notes || [],
+    changes,
+    journeys,
     theme: { accent: accent || "#c2410c", accentDark: accentDark || accent || "#fb923c", font: font || "" },
     versions: versions.map((v) => ({ key: v.key, label: v.label || (v.key === base ? TEXT[lang].before : v.key === last ? TEXT[lang].now : v.key), note: v.note || "" })),
     flows,
@@ -117,28 +164,35 @@ export async function buildPage(file, outDir, { log = () => {} } = {}) {
   if (!sharp) log("  · sharp is not installed: images are copied as they are");
   await mkdir(path.join(outDir, "img"), { recursive: true });
   const files = new Set();
+  const done = new Map(); // a screenshot shared by a screen and a journey is worked out once
 
-  for (const s of review.flows.flatMap((f) => f.screens)) {
-    for (const [v, shot] of Object.entries(s.shots)) {
-      const src = path.resolve(dir, shot.src);
-      const buf = await readFile(src).catch(() => fail(`screen "${s.key}": cannot read ${src}`));
-      const size = imageSize(buf);
-      if (!size.width) fail(`${src} is not a PNG, JPEG or WebP`);
-      const crop = shot.crop || raw.crops?.[`${size.width}x${size.height}`] || [0, 0, size.width, size.height];
-      const [x, y, w, h] = crop;
-      if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > size.width || y + h > size.height) fail(`${src}: the crop does not fit in ${size.width}×${size.height}`);
-      const cropped = w !== size.width || h !== size.height;
-      if (cropped && !sharp) fail("cropping needs sharp (npm i sharp)");
-      const id = createHash("sha256").update(buf).update(JSON.stringify(crop)).digest("hex").slice(0, 12);
-      const name = `img/${id}${sharp ? ".webp" : path.extname(src).toLowerCase()}`;
-      if (!files.has(name)) {
-        if (sharp) await sharp(buf).extract({ left: x, top: y, width: w, height: h }).resize({ width: w > h ? 1600 : 760, withoutEnlargement: true }).webp({ quality: 84 }).toFile(path.join(outDir, name));
-        else await copyFile(src, path.join(outDir, name));
-        files.add(name);
-      }
-      s.shots[v] = { src: name, w, h, marks: marksToPercent(shot.marks, crop) };
+  const take = async (shot, where) => {
+    if (done.has(shot)) return done.get(shot);
+    const src = path.resolve(dir, shot.src);
+    const buf = await readFile(src).catch(() => fail(`${where}: cannot read ${src}`));
+    const size = imageSize(buf);
+    if (!size.width) fail(`${src} is not a PNG, JPEG or WebP`);
+    const crop = shot.crop || raw.crops?.[`${size.width}x${size.height}`] || [0, 0, size.width, size.height];
+    const [x, y, w, h] = crop;
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > size.width || y + h > size.height) fail(`${src}: the crop does not fit in ${size.width}×${size.height}`);
+    if ((w !== size.width || h !== size.height || shot.mask?.length) && !sharp) fail("cropping and masking need sharp (npm i sharp)");
+    const id = createHash("sha256").update(buf).update(JSON.stringify([crop, shot.mask || []])).digest("hex").slice(0, 12);
+    const name = `img/${id}${sharp ? ".webp" : path.extname(src).toLowerCase()}`;
+    if (!files.has(name)) {
+      if (sharp) {
+        // Masked first and flattened: what is under a mask never reaches the page.
+        const covers = (shot.mask || []).map(([left, top, width, height]) => ({ input: { create: { width, height, channels: 3, background: "#8a8a92" } }, left, top }));
+        const flat = await sharp(buf).composite(covers).png().toBuffer();
+        await sharp(flat).extract({ left: x, top: y, width: w, height: h }).resize({ width: w > h ? 1600 : 760, withoutEnlargement: true }).webp({ quality: 84 }).toFile(path.join(outDir, name));
+      } else await copyFile(src, path.join(outDir, name));
+      files.add(name);
     }
-  }
+    const out = { src: name, w, h, file: path.basename(src), marks: marksToPercent(shot.marks, crop) };
+    done.set(shot, out);
+    return out;
+  };
+  for (const s of review.flows.flatMap((f) => f.screens)) for (const v of Object.keys(s.shots)) s.shots[v] = await take(s.shots[v], `screen "${s.key}"`);
+  for (const j of review.journeys) for (const st of [...j.before, ...j.now]) if (st.shot) st.shot = await take(st.shot, `journey "${j.key}"`);
   const template = await readFile(new URL("./page.template.html", import.meta.url), "utf8");
   await writeFile(path.join(outDir, "index.html"), renderPage(review, template));
   return { index: path.join(outDir, "index.html"), files: ["index.html", ...files], screens: review.flows.reduce((n, f) => n + f.screens.length, 0) };
