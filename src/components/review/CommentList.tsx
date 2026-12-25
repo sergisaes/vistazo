@@ -154,7 +154,7 @@ function General({ ctx }: { ctx: Ctx }) {
 
 export const whereOf = where;
 
-export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean }) {
+export function Item({ c, ctx, bare, inline }: { c: Comment; ctx: Ctx; bare?: boolean; /** Under its screenshot: the side list has the anchor and does the scrolling. */ inline?: boolean }) {
   const ref = useRef<HTMLLIElement>(null);
   const [reply, setReply] = useState("");
   const [url, setUrl] = useState("");
@@ -165,8 +165,8 @@ export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean })
   const state = taskState(c);
   const isDev = me.can.resolve || me.can.publish;
   useEffect(() => {
-    if (focused) ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [focused]);
+    if (focused && !inline) ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [focused, inline]);
 
   const act = async (json: object) => {
     setErr("");
@@ -189,8 +189,8 @@ export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean })
   return (
     <li
       ref={ref}
-      id={`c-${c.id}`}
-      data-testid="comment"
+      id={inline ? undefined : `c-${c.id}`}
+      data-testid={inline ? "thread" : "comment"}
       data-state={state}
       className={`${bare ? "" : "rounded-xl border p-3"} min-w-0 bg-card text-sm transition-colors ${focused ? "border-accent ring-2 ring-accent/20" : "border-line"}`}
     >
@@ -211,7 +211,7 @@ export function Item({ c, ctx, bare }: { c: Comment; ctx: Ctx; bare?: boolean })
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-xs text-muted">
               {c.kind && <span className={`chip ${KIND[c.kind].cls}`}>{KIND[c.kind].label}</span>}
-              <span className="min-w-0 truncate">{where(c, ctx)}</span>
+              <span className="min-w-0 truncate">{inline ? (c.anchor.type === "asset" && c.anchor.before ? "On the before" : "") : where(c, ctx)}</span>
             </span>
             <span className={`mt-1 block whitespace-pre-wrap break-words ${state === "done" ? "text-muted line-through decoration-muted/40" : ""}`}>{c.body}</span>
             <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">

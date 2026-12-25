@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["firebase-admin"],
+  // The Docker image only carries what the server needs.
+  ...(process.env.VISTAZO_STANDALONE ? { output: "standalone" as const } : {}),
   turbopack: {
     rules: {
       "*.css": {

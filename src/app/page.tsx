@@ -1,7 +1,14 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/TopBar";
 import { api, devLogin } from "@/lib/client";
+
+/** Where to go after signing in: a path of this same site, or the list of apps. */
+const next = () => {
+  const n = new URLSearchParams(location.search).get("next") ?? "";
+  return /^\/[\w.-][\w./-]*$/.test(n) ? n : "/app";
+};
 
 export default function Home() {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -13,7 +20,7 @@ export default function Home() {
     api("/api/me")
       .then(async (m) => {
         if (m.user) return setLogged(m.user.name);
-        if (await devLogin()) location.href = "/app";
+        if (await devLogin()) location.href = next();
       })
       .catch(() => {});
   }, []);
@@ -25,7 +32,7 @@ export default function Home() {
     const f = Object.fromEntries(new FormData(e.currentTarget));
     try {
       await api(`/api/auth/${mode}`, { method: "POST", json: f });
-      location.href = "/app";
+      location.href = next();
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -67,9 +74,9 @@ export default function Home() {
           <div className="card p-6">
             <p className="text-sm text-muted">Signed in as</p>
             <p className="mt-1 text-lg font-semibold">{logged}</p>
-            <a href="/app" className="btn btn-primary mt-6 w-full">
+            <Link href="/app" className="btn btn-primary mt-6 w-full">
               Go to my apps
-            </a>
+            </Link>
           </div>
         ) : (
           <form onSubmit={submit} className="card p-6">

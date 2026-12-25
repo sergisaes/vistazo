@@ -10,6 +10,20 @@ Vistazo is the visual pull request for the app: **App → Review (a feature) →
 compares screens and marks what changed; people review, draw on top, comment and
 approve. You never approve, comment or resolve.
 
+## With a pull request: the short way
+
+1. `vistazo impact`: the screens this branch touches. Those are the ones to photograph.
+2. On the old version (the base branch), open each one and run `vistazo shot --before "Cart"`. On the new one,
+   `vistazo shot "Cart"` with the **same name**. Look at every image: no spinners, prompts or real people's data.
+   (MCP: `vistazo_shot`, which returns the image.) A test run also works: `vistazo pr --shots <Maestro run folder>`.
+3. `vistazo pr --summary "…"`: publishes the review of the PR. Two or three plain sentences: what the person using the
+   app notices. Run it again after each push: it only makes a version when the screenshots changed.
+4. Give the link, and say which edited screens have no screenshot and why.
+5. Feedback comes with `vistazo feedback --images dir`. After publishing the fix, answer each comment with
+   `vistazo_answer` (fixed, or a reply). Never resolve it: whoever wrote it does.
+
+Without `gh` or a pull request, or to script the captures, use the loop below.
+
 ## The loop, on your own
 
 1. **Config.** Look for `vistazo.json` at the repo root. If there is none, run

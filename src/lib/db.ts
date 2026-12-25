@@ -1,4 +1,4 @@
-import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 
 // Firebase is used ONLY as a database (Firestore). Credentials come from an
@@ -11,12 +11,16 @@ export function db(): Firestore {
   // (no credentials, never touching the real database).
   const emulator = process.env.FIRESTORE_EMULATOR_HOST;
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_B64;
-  if (!raw && !emulator) throw new Error("Missing FIREBASE_SERVICE_ACCOUNT_B64");
+  // On your own server: the standard Google credentials (a mounted file, or the machine's identity).
+  const adc = !raw && (!!process.env.GOOGLE_APPLICATION_CREDENTIALS || process.env.VISTAZO_GOOGLE_IDENTITY === "1");
+  if (!raw && !emulator && !adc) throw new Error("Missing FIREBASE_SERVICE_ACCOUNT_B64");
   const app =
     getApps()[0] ??
     (emulator
       ? initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID || "vistazo-local" })
-      : (() => {
+      : adc
+        ? initializeApp({ credential: applicationDefault(), ...(process.env.FIREBASE_PROJECT_ID ? { projectId: process.env.FIREBASE_PROJECT_ID } : {}) })
+        : (() => {
           const sa = JSON.parse(Buffer.from(raw!, "base64").toString("utf8"));
           return initializeApp({ credential: cert(sa), projectId: sa.project_id });
         })());

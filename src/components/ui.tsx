@@ -135,6 +135,12 @@ export function CopyButton({ text, label = "Copy", className = "btn btn-sm" }: {
 /** PR number from its link: the number people know the change by. */
 export const prNumber = (url?: string) => (url ? /\/pull\/(\d+)|\/merge_requests\/(\d+)/.exec(url)?.slice(1).find(Boolean) : undefined);
 
+/** The number already goes beside the title: "#12 Fix the cart" is "Fix the cart". */
+export const plainTitle = (r: { title: string; prUrl?: string }) => {
+  const n = prNumber(r.prUrl);
+  return n && r.title.startsWith(`#${n} `) ? r.title.slice(n.length + 2) : r.title;
+};
+
 export function PrLink({ url }: { url: string }) {
   let label = "PR";
   const m = /\/pull\/(\d+)|\/merge_requests\/(\d+)/.exec(url);

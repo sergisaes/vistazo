@@ -1,0 +1,19 @@
+# docker compose up -d --build
+services:
+  vistazo:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000" # put your HTTPS proxy in front
+    env_file: .env.production.local
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firestore
+    secrets:
+      - firestore
+    volumes:
+      - files:/data
+secrets:
+  firestore:
+    file: ./service-account.json
+volumes:
+  files:

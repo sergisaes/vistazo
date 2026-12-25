@@ -64,6 +64,12 @@ export interface Review {
   target?: string;
   prUrl?: string; // link to the PR; with the GitHub integration, Vistazo keeps a comment and a check on it
   github?: GithubSync;
+  /** The pull request itself, as the CLI last read it (Vistazo never calls GitHub for this). */
+  pr?: PrInfo;
+  /** Its code: files changed and the screens they reach. */
+  code?: CodeInfo;
+  /** Fingerprint of the screenshots of the latest version, so a sync only publishes new ones. */
+  digest?: string;
   status: "open" | "closed";
   closedAt?: number;
   closedBy?: Author;
@@ -72,6 +78,31 @@ export interface Review {
   latestRevisionId: string;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface PrInfo {
+  number: number;
+  title: string;
+  author: string;
+  state: "open" | "merged" | "closed";
+  draft?: boolean;
+  head: string;
+  base: string;
+  additions: number;
+  deletions: number;
+  files: number;
+  sha?: string;
+}
+
+export interface CodeInfo {
+  files: { path: string; additions: number; deletions: number; status: "added" | "removed" | "renamed" | "changed" }[];
+  total: number;
+  /** "flow/step" → changed files that reach that screen, closest first. */
+  screens: Record<string, string[]>;
+  /** Screens the code touches that have no screenshot here. `direct`: edited, not just reached. */
+  missing: { name: string; path: string; files: string[]; direct?: boolean }[];
+  /** Files behind so many screens that they say nothing about one. */
+  shared: string[];
 }
 
 /** What Vistazo last wrote to the review's pull request (GitHub integration). */

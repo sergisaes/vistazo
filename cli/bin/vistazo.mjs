@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { capture, captureForPublish, client, downloadCommentImages, downloadDiff, env, fromDir, gitBranch, gitCommit, latestRevision, loadConfig, loadKit, pickFlows, prForBranch, publish, publishBaseline, scanKit, targetsFrom } from "../lib/core.mjs";
+import { capture, captureForPublish, changedFiles, client, downloadCommentImages, downloadDiff, env, fromDir, gitBranch, gitCommit, gitRoot, latestRevision, loadConfig, loadKit, pickFlows, prForBranch, publish, publishBaseline, publishPr, scanKit, targetsFrom } from "../lib/core.mjs";
 
 const HELP = `vistazo: visual review for people who build with agents
 
@@ -18,6 +18,25 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
   vistazo init [--out vistazo.json]
       Looks at the repo (Next, Vite, Expo, native Android…) and writes a first config:
       web or phone, how to open it, one screen per route it finds. Refine it after.
+
+  vistazo pr [number|link|branch] [--shots dir] [--base-shots dir] [--summary "…"] [--force]
+      A pull request as a visual review, on its own: title, description, code, the
+      screens that code touches, and its screenshots: the ones taken with "vistazo shot"
+      on that branch, a folder, or the Before/After tables and images in its description.
+      Run it again whenever: it only publishes when something changed. Reads GitHub with
+      gh, never writes there.
+  vistazo sync [--author @me|all|login] [--limit 30]
+      The same for every open PR that touches a screen. Put it on a timer.
+
+  vistazo shot ["Screen name"] [--flow "Checkout"] [--before] [--note "…"] [--file img]
+      Photographs what the phone shows right now and keeps it for this branch, outside
+      the repo. --before: how it was (same name = same screen). No name: read from the
+      screen. "vistazo pr" and "vistazo publish" pick them up.
+  vistazo record [--before] [--flow "…"] [--for seconds]
+      The same, on its own, each time the phone settles on a new screen: just use the app.
+  vistazo shots [--clear]        What is waiting for this branch.
+  vistazo impact [--target branch] [--json]
+      Which screens this branch's code touches, following the imports.
 
   vistazo capture  [--config f] [--live-url URL | --app file.apk | --link URL] [--out dir]
       Walks the flows on YOUR machine and leaves screenshots + manifest.json: the web
@@ -128,6 +147,15 @@ const { values: o, positionals } = parseArgs({
     images: { type: "string" },
     note: { type: "string" },
     version: { type: "string" },
+    author: { type: "string" },
+    limit: { type: "string" },
+    force: { type: "boolean" },
+    before: { type: "boolean" },
+    flow: { type: "string" },
+    file: { type: "string" },
+    source: { type: "string" },
+    for: { type: "string" },
+    clear: { type: "boolean" },
     help: { type: "boolean", short: "h" },
   },
   strict: false,
@@ -201,8 +229,70 @@ async function main() {
     return console.log(out);
   }
 
+  if (cmd === "shot" || cmd === "record" || cmd === "shots") {
+    const S = await import("../lib/shots.mjs");
+    const dir = S.shotsDir(cfg, o.branch || gitBranch());
+    if (cmd === "shots") {
+      if (o.clear) {
+        await (await import("node:fs/promises")).rm(dir, { recursive: true, force: true });
+        return log("Cleared.");
+      }
+      const all = await S.readShots(dir);
+      for (const s of all.now.concat(all.before.filter((b) => !all.now.some((n) => n.flow === b.flow && n.key === b.key)))) {
+        const has = (l) => l.some((x) => x.flow === s.flow && x.key === s.key);
+        console.log(`${has(all.before) ? "before" : "  -   "}  ${has(all.now) ? "now" : " - "}  ${s.flowTitle} > ${s.title}`);
+      }
+      return log(`${all.now.length} now, ${all.before.length} before, in ${dir}`);
+    }
+    if (cmd === "record") {
+      const n = await S.record(cfg, { before: !!o.before, flow: o.flow, seconds: o.for ? Number(o.for) : undefined, log });
+      return log(`✓ ${n} screen(s). Publish them with: vistazo pr`);
+    }
+    const r = await S.addShot(cfg, { title: positionals.slice(1).join(" ") || undefined, flow: o.flow, before: !!o.before, note: o.note, file: o.file, source: o.source, branch: o.branch });
+    log(`✓ ${r.title} (${o.before ? "before" : "now"})${r.pair ? ", paired" : ""} · ${r.counts.now} now, ${r.counts.before} before`);
+    return console.log(r.file);
+  }
+
+  if (cmd === "impact") {
+    const { impact, readTree } = await import("../lib/impact.mjs");
+    const files = changedFiles(`origin/${o.target || cfg.baseBranch || "main"}`);
+    const r = impact(readTree(gitRoot() || process.cwd()), files, cfg);
+    if (o.json) return console.log(JSON.stringify(r, null, 2));
+    for (const s of r.screens) console.log(`${s.direct ? "edits  " : "reaches"}  ${s.name}  (${s.path}, ${s.files.length} file(s))`);
+    if (r.shared.length) log(`${r.shared.length} shared file(s) behind many screens`);
+    return log(`${files.length} changed file(s), ${r.screens.length} screen(s)`);
+  }
+
   const api = client(e);
   if (!project) throw new Error("Missing VISTAZO_PROJECT");
+
+  const say = (r) => {
+    const n = `#${r.pr.number} ${r.pr.title}`;
+    if (r.skipped) return log(`  ·  ${n}: touches no screen`);
+    if (r.same) return log(`  =  ${n}: nothing new`);
+    if (r.updated) return log(`  ↻  ${n}: code updated, same screenshots`);
+    log(`  ${r.now || r.before ? "✓" : "○"}  ${n}: v${r.number}, ${r.now} now, ${r.before} before${r.now ? "" : ` · no screenshots yet, ${r.missing.length} screen(s) touched`}`);
+    const miss = r.missing.filter((x) => x.direct);
+    if (r.now && miss.length) log(`     without a screenshot: ${miss.map((x) => x.name).join(", ")}`);
+  };
+  if (cmd === "pr") {
+    const r = await publishPr(api, project, cfg, arg || o.pr || o.branch, { shots: o.shots || o.assets, baseShots: o["base-shots"], baseLabel: o["base-label"], summary: o["summary-file"] ? await readFile(o["summary-file"], "utf8") : o.summary, force: o.force, log });
+    say(r);
+    return console.log(r.url.startsWith("/") ? e.url + r.url : r.url);
+  }
+  if (cmd === "sync") {
+    const { listPrs } = await import("../lib/pr.mjs");
+    let bad = 0;
+    for (const p of listPrs({ repo: cfg.repo, author: o.author || cfg.author || "@me", limit: Number(o.limit) || 30 }).sort((a, b) => a.number - b.number))
+      try {
+        say(await publishPr(api, project, cfg, p.number, { onlyScreens: true, log }));
+      } catch (err) {
+        bad++;
+        log(`  ✗  #${p.number}: ${err.message}`);
+      }
+    if (bad) process.exitCode = 1;
+    return;
+  }
 
   if (cmd === "publish") {
     if (!o.title) throw new Error("Missing --title");

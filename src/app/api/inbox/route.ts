@@ -17,7 +17,7 @@ export const GET = handle(async () => {
     const [reviews, links] = await Promise.all([summarizeReviews(p.id), col.links().where("projectId", "==", p.id).get()]);
     const ls = links.docs.map((d) => d.data() as ShareLink);
     for (const r of reviews) {
-      if (r.status !== "open") continue;
+      if (r.status !== "open" || r.waiting) continue;
       const isAuthor = r.author.id === user.id;
       const step = nextStep(r.stage, r.version, {
         isAuthor,

@@ -135,6 +135,24 @@ E2E data: slots, users, products…), one page per file, each list a row of labe
 name looks like a password, token or key is left out, always. Check the result (`--out kit.json`), or use
 `--kit auto` to build it while publishing.
 
+## A review per pull request, on its own
+
+```bash
+vistazo pr              # the PR of this branch: title, summary, code, screenshots → a review
+vistazo sync            # all your open PRs. Safe to run on a schedule
+vistazo shot "Cart"     # keep what the phone shows now for this branch (--before: how it was)
+vistazo record          # or just use the app: one screenshot per screen
+vistazo impact          # which screens this branch touches
+```
+
+Screenshots come from `vistazo shot`, a folder (`--shots`, also a Maestro run) or the tables in the PR description.
+A new version is published only when there are new screenshots; otherwise the review just follows the PR. It reads
+GitHub through `gh` and never writes there. Screens that the code edits and nobody photographed are listed in the review.
+
+Change `github.com` for your Vistazo in the address of a pull request to open its review, or use the
+[browser extension](integrations/browser-extension) to see both side by side. To run it on your own server:
+[docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
+
 ## Agent (CLI / MCP)
 
 A `vistazo.json` at the root of the repo (no secrets) saves repeating parameters:

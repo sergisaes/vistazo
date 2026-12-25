@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Thumb } from "@/components/review/Shot";
 import TopBar from "@/components/TopBar";
-import { AppMark, ErrorNote, StateLabel, plural, prNumber } from "@/components/ui";
+import { AppMark, ErrorNote, StateLabel, plainTitle, plural, prNumber } from "@/components/ui";
 import { api, devLogin } from "@/lib/client";
 import type { NextStep } from "@/lib/flow";
 import type { ReviewSummary } from "@/lib/revisions";
@@ -78,7 +78,7 @@ export default function Home() {
                       <span className="text-sm text-muted">{project.name}</span>
                     </div>
                     <p className="mt-1.5 font-medium">
-                      <span className="text-muted tabular">#{prNumber(r.prUrl) ?? r.number}</span> {r.title}
+                      <span className="text-muted tabular">#{prNumber(r.prUrl) ?? r.number}</span> {plainTitle(r)}
                     </p>
                     {r.diff && (r.diff.changed || r.diff.added || r.diff.removed) ? (
                       <p className="mt-1 flex items-center gap-3 text-[13px] text-muted tabular" title={`Compared with ${r.diff.label}`}>

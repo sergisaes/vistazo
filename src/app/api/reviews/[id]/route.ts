@@ -7,7 +7,7 @@ import { notify } from "@/lib/integrations";
 import type { Revision } from "@/lib/model";
 import { reviewAccess } from "@/lib/revaccess";
 import { kitSchema } from "@/lib/kit";
-import { checklistIn, httpsUrl, withIds } from "@/lib/revisions";
+import { checklistIn, codeIn, httpsUrl, prInfoIn, withIds } from "@/lib/revisions";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -34,6 +34,9 @@ const patch = z.object({
   target: z.string().trim().max(200).optional(),
   prUrl: httpsUrl.optional().or(z.literal("")),
   status: z.enum(["open", "closed"]).optional(),
+  // What the CLI read of the pull request: its state and its code.
+  pr: prInfoIn.optional(),
+  code: codeIn.optional(),
 });
 
 export const PATCH = handle(async (req: Request, { params }: Ctx) => {
@@ -41,14 +44,19 @@ export const PATCH = handle(async (req: Request, { params }: Ctx) => {
   const { a, review } = await reviewAccess(req, id);
   need(a, "publish");
   const b = patch.parse(await req.json());
-  const upd: Record<string, unknown> = { updatedAt: Date.now() };
+  // Following the PR is not news: it does not move the review to the top of the list.
+  const follow = Object.keys(b).every((k) => k === "pr" || k === "code");
+  const upd: Record<string, unknown> = follow ? {} : { updatedAt: Date.now() };
+  if (b.pr) upd.pr = b.pr;
+  if (b.code) upd.code = b.code;
   for (const k of ["title", "purpose", "testData", "branch", "target"] as const) if (b[k] !== undefined) upd[k] = b[k];
   if (b.prUrl !== undefined) upd.prUrl = b.prUrl || null;
   if (b.testPlan) upd.testPlan = withIds(b.testPlan);
   if (b.testKit !== undefined) upd.testKit = b.testKit ?? null;
   if (b.status === "closed") Object.assign(upd, { status: "closed", closedAt: Date.now(), closedBy: a.author });
   if (b.status === "open") Object.assign(upd, { status: "open", closedAt: null, closedBy: null });
-  await col.reviews().doc(id).update(upd);
+  if (Object.keys(upd).length) await col.reviews().doc(id).update(upd);
+  if (follow) return ok({ ok: true });
   // Closed with its latest version approved: it is what the target branch looks like now.
   if (b.status === "closed" && review.status !== "closed") {
     const rev = (await col.revisions().doc(review.latestRevisionId).get()).data() as Revision | undefined;

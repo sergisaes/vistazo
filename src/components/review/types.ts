@@ -44,4 +44,6 @@ export type Ctx = {
   focus: string | null;
   setFocus: (id: string | null) => void;
   reload: () => Promise<void>;
+  /** Set for whoever can finish the review: opens the verdict. */
+  finish?: { verdict: boolean; open: (d: "approve" | "changes" | "finish") => void };
 };

@@ -1,10 +1,10 @@
 "use client";
-import { ChatCircle, CheckCircle, GearSix, GitBranch, GithubLogo, GitPullRequest, ListChecks, LockSimple, MagnifyingGlass, Plus, Pulse, XCircle } from "@phosphor-icons/react";
+import { ChatCircle, CheckCircle, GearSix, GitBranch, GithubLogo, GitPullRequest, ImageBroken, ListChecks, LockSimple, MagnifyingGlass, Plus, Pulse, XCircle } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import TopBar, { Crumb } from "@/components/TopBar";
-import { Ago, AppMark, Avatar, CopyButton, ErrorNote, PrLink, StateLabel, plural, prNumber } from "@/components/ui";
+import { Ago, AppMark, Avatar, CopyButton, ErrorNote, PrLink, StateLabel, plainTitle, plural, prNumber } from "@/components/ui";
 import { KindIcon } from "@/components/review/Kit";
 import { Thumb } from "@/components/review/Shot";
 import Integrations from "@/components/Integrations";
@@ -54,8 +54,8 @@ export default function AppPage() {
       </>
     );
 
-  const open = d?.reviews.filter((r) => r.status === "open").length ?? 0;
-  const waiting = d?.reviews.filter((r) => r.status === "open" && (r.stage === "pending")).length ?? 0;
+  const open = d?.reviews.filter((r) => r.status === "open" && !r.waiting).length ?? 0;
+  const waiting = d?.reviews.filter((r) => r.status === "open" && !r.waiting && r.stage === "pending").length ?? 0;
   const approved = d?.reviews.filter((r) => r.stage === "approved").length ?? 0;
   const changes = d?.reviews.filter((r) => r.stage === "changes" || r.stage === "feedback").length ?? 0;
 
@@ -173,15 +173,17 @@ const VICON = { approve: CheckCircle, changes: XCircle, comment: ChatCircle } as
 const VCLS = { approve: "text-ok", changes: "text-warn", comment: "text-muted" } as const;
 
 function Reviews({ d }: { d: Data }) {
-  const [show, setShow] = useState<"open" | "closed">("open");
+  const [show, setShow] = useState<"open" | "waiting" | "closed">("open");
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState("");
-  const counts = { open: d.reviews.filter((r) => r.status === "open").length, closed: d.reviews.filter((r) => r.status === "closed").length };
+  const bucket = (r: ReviewSummary) => (r.status === "closed" ? "closed" : r.waiting ? "waiting" : "open");
+  const counts = { open: 0, waiting: 0, closed: 0 };
+  for (const r of d.reviews) counts[bucket(r)]++;
   const myTurn = (r: ReviewSummary) =>
     r.author.id === d.me.id ? ["changes", "feedback", "approved"].includes(r.stage) : r.stage !== "closed" && !r.submittedBy.includes(d.me.id ?? "");
   const needle = q.trim().toLowerCase();
   const list = d.reviews.filter(
-    (r) => r.status === show && (!mine || myTurn(r)) && (!needle || `${r.title} #${r.number} ${r.branch ?? ""} ${r.author.name}`.toLowerCase().includes(needle)),
+    (r) => bucket(r) === show && (!mine || myTurn(r)) && (!needle || `${r.title} #${r.number} ${r.branch ?? ""} ${r.author.name}`.toLowerCase().includes(needle)),
   );
 
   return (
@@ -197,10 +199,10 @@ function Reviews({ d }: { d: Data }) {
       </div>
       <div className="box">
         <div className="box-head gap-4">
-          {(["open", "closed"] as const).map((k) => (
+          {(counts.waiting ? (["open", "waiting", "closed"] as const) : (["open", "closed"] as const)).map((k) => (
             <button key={k} onClick={() => setShow(k)} aria-pressed={show === k} className={`inline-flex items-center gap-1.5 font-medium ${show === k ? "text-ink" : "text-muted hover:text-ink"}`}>
-              {k === "open" ? <GitPullRequest size={16} aria-hidden /> : <LockSimple size={16} aria-hidden />}
-              {k === "open" ? "Open" : "Closed"} <span className="tabular">{counts[k]}</span>
+              {k === "open" ? <GitPullRequest size={16} aria-hidden /> : k === "waiting" ? <ImageBroken size={16} aria-hidden /> : <LockSimple size={16} aria-hidden />}
+              {k === "open" ? "Open" : k === "waiting" ? "No screenshots" : "Closed"} <span className="tabular">{counts[k]}</span>
             </button>
           ))}
         </div>
@@ -213,7 +215,7 @@ function Reviews({ d }: { d: Data }) {
                   ? "Nothing is waiting on you here right now."
                   : needle
                     ? "Nothing matches your search."
-                    : show === "open"
+                    : show !== "closed"
                       ? "No open reviews."
                       : "No closed reviews."}
             </li>
@@ -226,9 +228,15 @@ function Reviews({ d }: { d: Data }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Link href={`/r/${r.latestRevisionId}`} className="font-semibold after:absolute after:inset-0 hover:text-accent-ink">
-                    {r.title}
+                    {plainTitle(r)}
                   </Link>
                   <StateLabel stage={r.stage} label={r.stageLabel} />
+                  {r.pr && r.pr.state !== "open" && <span className="chip bg-neutral text-muted">PR {r.pr.state}</span>}
+                  {r.waiting && !!r.missing && (
+                    <span className="chip bg-warnbg text-warn">
+                      {plural(r.missing, "screen", "screens")} to photograph
+                    </span>
+                  )}
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
                   <span className="tabular">
@@ -242,6 +250,11 @@ function Reviews({ d }: { d: Data }) {
                     <span className="inline-flex items-center gap-1 font-mono text-xs">
                       <GitBranch size={13} aria-hidden />
                       {r.branch}
+                    </span>
+                  )}
+                  {r.pr && (
+                    <span className="tabular">
+                      <span className="text-ok">+{r.pr.additions.toLocaleString("en")}</span> <span className="text-bad">−{r.pr.deletions.toLocaleString("en")}</span>
                     </span>
                   )}
                   {r.prUrl && (

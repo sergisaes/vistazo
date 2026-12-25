@@ -38,7 +38,8 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
   return ok({
     revision: rev,
     previous: prev?.exists ? (prev.data() as Revision) : null,
-    review,
+    // File names stay with the team: a guest link shows screens, not the repo.
+    review: a.author.kind === "guest" ? { ...review, code: undefined } : review,
     latest: {
       id: latest.id,
       number: latest.number,

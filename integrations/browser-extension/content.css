@@ -1,0 +1,15 @@
+#vistazo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 16px; padding: 8px 12px; border: 1px solid var(--borderColor-default, #d1d9e0); border-radius: 8px; background: var(--bgColor-muted, #f6f8fa); color: var(--fgColor-default, #1f2328); font-size: 14px; line-height: 20px; }
+#vistazo-bar code { font-size: 12px; }
+#vistazo-bar .vz-gap { flex: 1; }
+#vistazo-bar .vz-count { display: inline-flex; align-items: center; gap: 6px; color: var(--fgColor-muted, #59636e); }
+#vistazo-bar .vz-dot { width: 8px; height: 8px; border-radius: 50%; background: #818b98; }
+#vistazo-bar .vz-changed { background: #0969da; }
+#vistazo-bar .vz-new { background: #1a7f37; }
+#vistazo-bar .vz-gone { background: #d1242f; }
+#vistazo-bar .vz-open { background: #9a6700; }
+#vistazo-bar .vz-state { font-weight: 600; }
+#vistazo-bar .vz-is-approved { color: var(--fgColor-success, #1a7f37); }
+#vistazo-bar .vz-is-changes, #vistazo-bar .vz-is-feedback { color: var(--fgColor-attention, #9a6700); }
+#vistazo-bar button, #vistazo-bar a { padding: 4px 12px; border: 1px solid var(--borderColor-default, #d1d9e0); border-radius: 6px; background: var(--bgColor-default, #fff); color: inherit; font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
+#vistazo-bar button:hover, #vistazo-bar a:hover { border-color: var(--borderColor-emphasis, #818b98); }
+#vistazo-bar .vz-main { border-color: transparent; background: #1f2328; color: #fff; }

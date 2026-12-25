@@ -1,5 +1,5 @@
 "use client";
-import { ArrowSquareOut, ChatsCircle, Check, GitBranch, GithubLogo, LockSimple, LockSimpleOpen, MagnifyingGlass, PencilSimple, Plus, Robot, ShareNetwork, Stack } from "@phosphor-icons/react";
+import { ArrowRight, ArrowSquareOut, ChatsCircle, Check, GitBranch, GithubLogo, LockSimple, LockSimpleOpen, MagnifyingGlass, PencilSimple, Plus, Robot, ShareNetwork, Stack } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -10,7 +10,7 @@ import Overview, { type Go } from "@/components/review/Overview";
 import Versions from "@/components/review/Versions";
 import type { Ctx, ReviewData } from "@/components/review/types";
 import Workspace, { type Panel, type View } from "@/components/review/Workspace";
-import { Avatar, ErrorNote, MoreMenu, PrLink, StateLabel, prNumber } from "@/components/ui";
+import { Avatar, ErrorNote, MoreMenu, StateLabel, plainTitle, prNumber } from "@/components/ui";
 import { api, devLogin } from "@/lib/client";
 import { latestVerdicts, nextStep, stageLabel, stageOf, type Action } from "@/lib/flow";
 import type { Anchor, Comment } from "@/lib/model";
@@ -39,6 +39,13 @@ function readTab(): Tab {
   return base;
 }
 
+
+const Branch = ({ name }: { name: string }) => (
+  <span className="inline-flex min-w-0 items-center gap-1 rounded-md bg-sunken px-1.5 py-0.5 font-mono text-xs text-ink">
+    <GitBranch size={13} className="shrink-0" aria-hidden />
+    <span className="truncate">{name}</span>
+  </span>
+);
 
 export default function ReviewPage() {
   const { id } = useParams<{ id: string }>();
@@ -122,7 +129,8 @@ export default function ReviewPage() {
 
   const { revision: r, review: rv, project: p, me, latest } = data;
   // Where reviewing starts: what changed, when there is something to compare with.
-  const comparable = !!r.base?.flows.length || !!data.previous;
+  const hasShots = r.flows.some((f) => f.steps.some((x) => x.assets.length));
+  const comparable = !!r.base?.flows.length || !!data.previous || (!hasShots && !r.liveUrl && !!rv.code);
   const startView: View = comparable ? "changes" : r.flows.length ? "screens" : "live";
   const shown: Tab = tab.auto && comparable ? { ...tab, tab: "review", view: "changes" } : tab;
   const isLatest = latest.id === r.id;
@@ -138,9 +146,15 @@ export default function ReviewPage() {
     submitted,
     shared: data.shared,
   });
-  const canFinish = me.can.comment && !me.isAuthor;
-  const canVerdict = me.can.approve && me.kind === "user" && !me.isAuthor && isLatest;
+  const canFinish = me.can.comment && !me.isAuthor && r.flows.length + r.previews.length + (r.liveUrl ? 1 : 0) > 0;
+  // Nothing to look at yet, nothing to approve.
+  const empty = !r.liveUrl && !r.previews.length && !r.flows.some((f) => f.steps.some((x) => x.assets.length));
+  const canVerdict = me.can.approve && me.kind === "user" && !me.isAuthor && isLatest && !empty;
   const team = me.can.publish;
+  ctx.finish = canFinish || canVerdict ? { verdict: canVerdict, open: setDialog } : undefined;
+  const pr = rv.pr;
+  // The screenshots are of one commit and the PR moved on.
+  const behind = isLatest && !!pr?.sha && !!r.meta?.commit && hasShots && !pr.sha.startsWith(r.meta.commit) && !r.meta.commit.startsWith(pr.sha);
   const go: Go = (t, o) => navigate({ tab: t, view: o?.view ?? "screens", panel: o?.panel ?? null, flow: o?.flow ?? null });
 
   const act = async (a: Action) => {
@@ -177,7 +191,7 @@ export default function ReviewPage() {
       </TopBar>
 
       <header className="border-b border-line bg-card">
-        <div className={`mx-auto w-full px-4 pt-6 ${shown.tab === "review" ? "max-w-[1600px]" : "max-w-[1280px]"}`}>
+        <div className={`mx-auto w-full px-4 pt-4 ${shown.tab === "review" ? "max-w-[1600px]" : "max-w-[1280px]"}`}>
           {!isLatest && (
             <p className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-warnbg px-3 py-2 text-sm text-warn">
               You’re looking at v{r.number}. The latest is v{latest.number}.
@@ -188,23 +202,34 @@ export default function ReviewPage() {
           )}
           <div className="flex flex-col gap-4 md:flex-row md:items-start">
             <div className="min-w-0 flex-1">
-              <h1 className="text-2xl font-semibold leading-tight tracking-tight text-balance md:text-[30px]">
-                {rv.title} <span className="font-normal text-muted tabular">#{prNumber(rv.prUrl) ?? rv.number}</span>
+              <h1 className="text-xl font-semibold leading-tight tracking-tight text-balance md:text-2xl">
+                {plainTitle(rv)} <span className="font-normal text-muted tabular">#{prNumber(rv.prUrl) ?? rv.number}</span>
               </h1>
-              <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-sm text-muted">
-                <StateLabel stage={stage} label={label} size="lg" />
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted">
+                <StateLabel stage={stage} label={label} />
                 <span className="inline-flex items-center gap-1.5">
                   <Avatar name={rv.author.name} size={18} />
                   <b className="font-medium text-ink">{rv.author.name}</b>
                   <span className="chip bg-accent-soft font-mono text-ink">v{latest.number}</span>
                 </span>
                 {rv.branch && (
-                  <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-sunken px-1.5 py-0.5 font-mono text-xs text-ink">
-                    <GitBranch size={13} aria-hidden />
-                    {rv.branch}
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+                    <Branch name={rv.branch} />
+                    {(pr?.base ?? rv.target) && (
+                      <>
+                        <ArrowRight size={13} aria-label="into" />
+                        <Branch name={(pr?.base ?? rv.target)!} />
+                      </>
+                    )}
                   </span>
                 )}
-                {rv.prUrl && <PrLink url={rv.prUrl} />}
+                {pr && (
+                  <a href={`${rv.prUrl}/files`} target="_blank" rel="noopener noreferrer" className="tabular hover:text-ink" title="Code on GitHub">
+                    {pr.files} {pr.files === 1 ? "file" : "files"} <span className="text-ok">+{pr.additions.toLocaleString("en")}</span> <span className="text-bad">−{pr.deletions.toLocaleString("en")}</span>
+                  </a>
+                )}
+                {pr && (pr.state !== "open" || pr.draft) && <span className={`chip ${pr.state === "merged" ? "bg-[#fbefff] text-[#8250df] dark:bg-[#271b34] dark:text-[#ab7df8]" : pr.state === "closed" ? "bg-badbg text-bad" : "bg-neutral text-muted"}`}>PR {pr.state === "open" ? "draft" : pr.state}</span>}
+                {behind && <span className="chip bg-warnbg text-warn" title="The pull request has commits these screenshots do not show">New commits since these screenshots</span>}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -235,7 +260,7 @@ export default function ReviewPage() {
               )}
               {team && step.primary?.action !== "feedback" && (
                 <button className="btn min-h-10" onClick={() => setDialog("feedback")}>
-                  <Robot size={16} aria-hidden /> Feedback for your agent
+                  <Robot size={16} aria-hidden /> Feedback<span className="max-sm:sr-only"> for your agent</span>
                 </button>
               )}
               <MoreMenu
@@ -259,7 +284,7 @@ export default function ReviewPage() {
               <ErrorNote>{msg}</ErrorNote>
             </div>
           )}
-          <nav className="tabs mt-5" role="tablist" aria-label="Review sections">
+          <nav className="tabs mt-3" role="tablist" aria-label="Review sections">
             <button role="tab" aria-selected={shown.tab === "overview"} onClick={() => navigate({ ...shown, tab: "overview" })}>
               <ChatsCircle size={17} aria-hidden /> Overview {openCount > 0 && <span className="count">{openCount}</span>}
             </button>

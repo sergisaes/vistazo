@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-// @ts-ignore plain ESM module of the CLI, no types (needed or not depending on allowJs)
 import { imageSize } from "../cli/lib/core.mjs";
 
 test("PNG size", () => {

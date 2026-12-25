@@ -6,8 +6,9 @@ import { col, db } from "./db";
 import { latestVerdicts, stageLabel, stageOf, type Stage } from "./flow";
 import { bad, notFound } from "./http";
 import { baseFor, getBaseline, mergeIntoBaseline, targetOf } from "./baselines";
+import { distinct, pairs } from "./pairs";
 import { kindsSchema, kitSchema, kitSize } from "./kit";
-import type { ApiKey, Comment, Project, Review, Revision, ShareLink, User, Verdict } from "./model";
+import type { ApiKey, Comment, PrInfo, Project, Review, Revision, ShareLink, User, Verdict } from "./model";
 
 const key = z
   .string()
@@ -76,6 +77,28 @@ const flowsIn = z
   .max(40)
   .default([]);
 
+const repoPath = z.string().min(1).max(400);
+export const prInfoIn = z.object({
+  number: z.number().int().positive(),
+  title: z.string().max(300),
+  author: z.string().max(100),
+  state: z.enum(["open", "merged", "closed"]),
+  draft: z.boolean().optional(),
+  head: z.string().max(250),
+  base: z.string().max(250),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  files: z.number().int().nonnegative(),
+  sha: z.string().regex(/^[0-9a-f]{7,40}$/i).optional(),
+});
+export const codeIn = z.object({
+  files: z.array(z.object({ path: repoPath, additions: z.number().int().nonnegative(), deletions: z.number().int().nonnegative(), status: z.enum(["added", "removed", "renamed", "changed"]) })).max(300),
+  total: z.number().int().nonnegative(),
+  screens: z.record(z.string().max(130), z.array(repoPath).max(20)).refine((x) => Object.keys(x).length <= 400, "Too many screens"),
+  missing: z.array(z.object({ name: z.string().max(200), path: repoPath, files: z.array(repoPath).max(5), direct: z.boolean().optional() })).max(40),
+  shared: z.array(repoPath).max(40),
+});
+
 export const publishSchema = z.object({
   title: z.string().min(1).max(160),
   summary: z.string().max(20000).default(""),
@@ -110,6 +133,9 @@ export const publishSchema = z.object({
       testKit: kitSchema.optional(),
       // Branch it merges into (develop, main…): what it is compared with.
       target: z.string().trim().max(200).optional(),
+      pr: prInfoIn.optional(),
+      code: codeIn.optional(),
+      digest: z.string().max(64).optional(),
     })
     .default({}),
   // App display settings the agent may bring from vistazo.json.
@@ -128,6 +154,8 @@ export const publishSchema = z.object({
   flows: flowsIn,
 });
 export type PublishInput = z.infer<typeof publishSchema>;
+
+const prSide = (ri: PublishInput["review"]) => ({ ...(ri.pr ? { pr: ri.pr } : {}), ...(ri.code ? { code: ri.code } : {}), ...(ri.digest ? { digest: ri.digest } : {}) });
 
 const withAssetIds = (flows: PublishInput["flows"]) =>
   flows.map((f) => ({ ...f, steps: f.steps.map((s) => ({ ...s, assets: s.assets.map((x) => ({ ...x, id: nanoid(10) })) })) }));
@@ -284,6 +312,7 @@ export async function publishRevision(a: Access, input: PublishInput) {
         branch: ri.branch || undefined,
         ...(target ? { target } : {}),
         prUrl: ri.prUrl,
+        ...prSide(ri),
         status: "open",
         author: who,
         versionCount: 1,
@@ -301,6 +330,7 @@ export async function publishRevision(a: Access, input: PublishInput) {
       if (ri.purpose !== undefined) upd.purpose = ri.purpose;
       if (ri.testPlan) upd.testPlan = withIds(ri.testPlan);
       if (target) upd.target = target;
+      Object.assign(upd, prSide(ri));
       tx.update(col.reviews().doc(rv!.id), { ...upd, closedAt: FieldValue.delete(), closedBy: FieldValue.delete() });
       Object.assign(rv!, upd);
       tx.update(projRef, { revisionCount: (p.revisionCount ?? 0) + 1 });
@@ -365,6 +395,12 @@ export interface ReviewSummary {
   latestRevisionId: string;
   branch?: string;
   prUrl?: string;
+  pr?: PrInfo;
+  digest?: string;
+  /** A pull request that touches screens and has nothing to look at yet. */
+  waiting?: boolean;
+  /** Screens its code edits that have no screenshot. */
+  missing?: number;
   author: { id: string; name: string };
   open: number;
   approvals: string[];
@@ -381,6 +417,14 @@ export interface ReviewSummary {
   toTest: number;
   kit: number;
   createdAt: number;
+}
+
+/** Changed screens, each one once: the same numbers the review shows. */
+export function changeCounts(rev: Revision) {
+  const d = rev.diff!;
+  const once = rev.base?.flows.length ? new Set(distinct(pairs(rev.base, rev, !rev.base.auto)).map((p) => p.key)) : null;
+  const n = (st: string) => d.screens.filter((s) => s.status === st && (!once || once.has(s.key))).length;
+  return { changed: n("changed"), added: n("new"), removed: n("gone") };
 }
 
 function thumbsOf(rev?: Revision): ReviewSummary["thumbs"] {
@@ -434,6 +478,10 @@ export async function summarizeReviews(projectId: string, projectChecklist?: num
         latestRevisionId: r.latestRevisionId,
         branch: r.branch,
         prUrl: r.prUrl,
+        ...(r.pr ? { pr: r.pr } : {}),
+        ...(r.digest ? { digest: r.digest } : {}),
+        ...(r.code ? { missing: r.code.missing.filter((m) => m.direct).length } : {}),
+        ...(r.code && rev && !rev.liveUrl && !rev.previews?.length && !rev.flows.some((f) => f.steps.some((x) => x.assets.length)) ? { waiting: true } : {}),
         author: r.author,
         open: here.length,
         approvals: rev?.approvals.map((a) => a.name) ?? [],
@@ -442,7 +490,7 @@ export async function summarizeReviews(projectId: string, projectChecklist?: num
         verdicts: latestVerdicts(rev?.verdicts).map((v) => ({ kind: v.kind, name: v.author.name, authorKind: v.author.kind })),
         screens: rev ? rev.flows.reduce((n, f) => n + f.steps.length, 0) : 0,
         thumbs: thumbsOf(rev),
-        ...(rev?.diff ? { diff: { label: rev.diff.label, changed: rev.diff.changed, added: rev.diff.added, removed: rev.diff.removed } } : {}),
+        ...(rev?.diff ? { diff: { label: rev.diff.label, ...changeCounts(rev) } } : {}),
         ...(r.target ? { target: r.target } : {}),
         tested: rev ? Object.values(rev.checks ?? {}).filter((c) => c.status === "ok").length : 0,
         toTest: (r.testPlan?.length ?? 0) + (projectChecklist ?? 0),

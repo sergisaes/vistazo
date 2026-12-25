@@ -1,5 +1,5 @@
 "use client";
-import { Browser, ClockCounterClockwise, DeviceMobile, GitDiff, Images } from "@phosphor-icons/react";
+import { Barcode, Browser, ChatCircle, ClockCounterClockwise, DeviceMobile, GitDiff, Images, ListChecks, X } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { screenChecks } from "@/lib/checks";
 import { kitSize } from "@/lib/kit";
@@ -39,16 +39,15 @@ export default function Workspace({
   const all = [...(rv.testPlan ?? []), ...p.checklist, ...screenChecks(r)];
   const items = all.length;
   const done = all.filter((i) => r.checks[i.id]?.status === "ok").length;
-  const [panel, setPanel] = useState<Panel>(
-    initial ?? (hasKit && view === "live" ? "kit" : "comments"),
-  );
+  // Closed by default: comments already show under their screen, and the screens need the room.
+  const [panel, setPanel] = useState<Panel | null>(initial ?? (view === "live" ? (hasKit ? "kit" : "comments") : null));
   const open = comments.filter((c) => c.status === "open").length;
   // When a comment is created or pointed at, the panel shows the comments
   // (state adjusted during render, the pattern React recommends).
   const [seen, setSeen] = useState(ctx.focus);
   if (ctx.focus !== seen) {
     setSeen(ctx.focus);
-    if (ctx.focus) setPanel("comments");
+    if (ctx.focus && view !== "changes") setPanel("comments");
   }
   // What it is compared with: the base branch, or the version before this one.
   const before = r.base?.flows.length ? r.base : previous?.flows.length ? { label: `v${previous.number}`, flows: previous.flows } : null;
@@ -113,11 +112,24 @@ export default function Workspace({
       waysToOpen(r).length > 0,
     ],
   ];
-  const panels: [Panel, string, number | string | null][] = [
-    ["comments", "Comments", open],
-    ["kit", "Kit", kitSize(rv.testKit) || null],
-    ["test", "Tests", items ? `${done}/${items}` : null],
+  const panels: [Panel, string, number | string | null, React.ReactNode, boolean][] = [
+    ["comments", "Comments", open, <ChatCircle key="c" size={16} aria-hidden />, true],
+    ["kit", "Kit", kitSize(rv.testKit) || null, <Barcode key="k" size={16} aria-hidden />, hasKit],
+    ["test", "Tests", items ? `${done}/${items}` : null, <ListChecks key="t" size={16} aria-hidden />, items > 0],
   ];
+  const side = panel === null && (
+    <div className="flex items-center gap-1">
+      {panels
+        .filter((x) => x[4])
+        .map(([k, l, n, icon]) => (
+          <button key={k} className="btn btn-quiet !px-2" onClick={() => setPanel(k)} aria-label={l} title={l} data-testid={`open-${k}`}>
+            {icon}
+            {k === "comments" && <span className="max-2xl:sr-only">{l}</span>}
+            {n !== null && n !== 0 && <span className="count">{n}</span>}
+          </button>
+        ))}
+    </div>
+  );
 
   const switcher = (
     <div
@@ -140,22 +152,25 @@ export default function Workspace({
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-[1600px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-10 pt-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className={`mx-auto grid w-full max-w-[1600px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-10 pt-4 ${panel ? "xl:grid-cols-[minmax(0,1fr)_380px]" : ""}`}>
       <div className="min-w-0">
         {view !== "changes" && (
           <div className="mb-5">
             <Bar>
               {switcher}
+              <div className="ml-auto flex flex-wrap items-center gap-3">
               {view !== "live" && (
-                <div className="ml-auto flex items-center gap-3">
+                <>
                   {view === "screens" && (
                     <button className="btn btn-sm btn-quiet" onClick={() => setSingle(!single)}>
                       {single ? "Whole flow" : "One by one"}
                     </button>
                   )}
                   {(view === "before" || !single) && tools}
-                </div>
+                </>
               )}
+              {side}
+              </div>
             </Bar>
           </div>
         )}
@@ -181,6 +196,7 @@ export default function Workspace({
             lead={switcher}
             tool={tool}
             tools={tools}
+            side={side}
             ctx={ctx}
             prev={previous}
             cur={r}
@@ -193,27 +209,27 @@ export default function Workspace({
         )}
       </div>
 
-      <aside
-        className="min-w-0 xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100dvh-5.5rem)] xl:overflow-y-auto xl:pr-1"
+      {panel && <aside
+        className="min-w-0 max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:z-30 max-xl:max-h-[62dvh] max-xl:overflow-y-auto max-xl:rounded-t-2xl max-xl:border-t max-xl:border-line max-xl:bg-paper max-xl:px-4 max-xl:pb-6 max-xl:shadow-[0_-12px_40px_-16px_rgb(0_0_0/0.35)] xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100dvh-5.5rem)] xl:overflow-y-auto xl:pr-1"
         aria-label="Review panel"
       >
-        <div className="tabs mb-4 border-b border-line" role="tablist">
-          {panels.map(([k, l, n]) => (
-            <button
-              key={k}
-              role="tab"
-              aria-selected={panel === k}
-              onClick={() => setPanel(k)}
-            >
-              {l}
-              {n !== null && n !== 0 && <span className="count">{n}</span>}
-            </button>
-          ))}
+        <div className="mb-4 flex items-center border-b border-line max-xl:sticky max-xl:top-0 max-xl:z-10 max-xl:bg-paper">
+          <div className="tabs min-w-0 flex-1" role="tablist" aria-label="Review panel">
+            {panels.filter((x) => x[4] || x[0] === panel || ctx.data.me.can.publish).map(([k, l, n]) => (
+              <button key={k} role="tab" aria-selected={panel === k} onClick={() => setPanel(k)}>
+                {l}
+                {n !== null && n !== 0 && <span className="count">{n}</span>}
+              </button>
+            ))}
+          </div>
+          <button className="btn btn-quiet !px-2" onClick={() => setPanel(null)} aria-label="Close panel" title="Close panel">
+            <X size={16} aria-hidden />
+          </button>
         </div>
         {panel === "comments" && <CommentList ctx={ctx} />}
         {panel === "kit" && <KitPanel ctx={ctx} />}
         {panel === "test" && <TestPlan ctx={ctx} compact />}
-      </aside>
+      </aside>}
     </div>
   );
 }

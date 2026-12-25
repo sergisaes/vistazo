@@ -1,15 +1,19 @@
 "use client";
 import {
+  ArrowLeft,
+  ArrowRight,
   ArrowsLeftRight,
   CaretRight,
   Check,
   Columns,
   DownloadSimple,
+  Play,
   Scan,
   SelectionAll,
   StackSimple,
+  X,
 } from "@phosphor-icons/react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fileUrl } from "@/lib/client";
 import { changeText } from "@/lib/explain";
 import type { Asset, Revision } from "@/lib/model";
@@ -26,6 +30,8 @@ import {
   type Result,
   type Shots,
 } from "./compare";
+import { Missing, NoShots, ScreenCode } from "./Code";
+import { Item } from "./CommentList";
 import Pins from "./Pins";
 import { ChangeBadge, Frame } from "./Shot";
 import type { Tool } from "./Sketch";
@@ -54,7 +60,10 @@ export default function DiffView({
   lead,
   tool,
   tools,
+  side,
 }: {
+  /** Shown last on the top row: opens the comments, the kit and the tests. */
+  side?: React.ReactNode;
   /** Shown first on the top row (the view switcher), so the comparison fits in one line. */
   lead?: React.ReactNode;
   /** Comment tool in use, and its picker (one for every screenshot on the page). */
@@ -137,6 +146,15 @@ export default function DiffView({
   const [all, setAll] = useState(false);
   const [viewed, setViewed] = useViewed(reviewId);
   const isViewed = (p: Pair) => viewed[p.key] === rk(p);
+  // One screen at a time, filling the window. It lives in the link: ?review=changes&present
+  const [at, setAt] = useState<number | null>(() => (typeof location !== "undefined" && new URLSearchParams(location.search).has("present") ? 0 : null));
+  const present = useCallback((i: number | null) => {
+    setAt(i);
+    const u = new URL(location.href);
+    if (i === null) u.searchParams.delete("present");
+    else u.searchParams.set("present", "");
+    history.replaceState(null, "", u.toString().replace("present=", "present"));
+  }, []);
 
   const goTo = (key: string) => {
     setOpened((x) => ({ ...x, [key]: true }));
@@ -144,9 +162,16 @@ export default function DiffView({
   };
   // A link to one screen, or a comment picked in the panel, brings its screen into view.
   const ready = ps.length > 0;
+  const [placed, setPlaced] = useState(false);
+  if (ready && !placed) {
+    setPlaced(true);
+    const i = at !== null && initial ? ps.findIndex((p) => p.key === pairOf(ps, every, initial)?.key) : -1;
+    if (i > 0) setAt(i);
+  }
   useEffect(() => {
     const key = initial && pairOf(ps, every, initial)?.key;
-    if (ready && key) screenEl(key)?.scrollIntoView({ block: "start" });
+    if (!ready || !key) return;
+    if (at === null) screenEl(key)?.scrollIntoView({ block: "start" });
     // Once, when the screens are there.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, initial]);
@@ -180,6 +205,16 @@ export default function DiffView({
     if (s in counts) counts[s as keyof typeof counts]++;
   }
 
+  if (!cur.flows.some((f) => f.steps.some((x) => x.assets.length)) && !branch && !prev && ctx.data.review.code)
+    return (
+      <div className="grid gap-5">
+        <Bar>
+          {lead}
+          <div className="ml-auto">{side}</div>
+        </Bar>
+        <NoShots ctx={ctx} />
+      </div>
+    );
   if (!base)
     return (
       <div className="grid gap-4">
@@ -203,18 +238,21 @@ export default function DiffView({
           </select>
         </label>
       )}
+      <div className="flex flex-wrap items-center gap-3 max-md:w-full max-md:justify-between md:ml-auto">
       {ps.length > 0 && (
-        <div className="ml-auto flex items-center gap-3">
+        <>
           {tools}
-          <div className="segmented" role="radiogroup" aria-label="How to compare">
+          <div className="segmented max-md:hidden" role="radiogroup" aria-label="How to compare">
             {MODES.map(([k, l, icon]) => (
               <button key={k} role="radio" aria-checked={mode === k} aria-label={l} title={l} className="!px-2" onClick={() => setMode(k)}>
                 {icon}
               </button>
             ))}
           </div>
-        </div>
+        </>
       )}
+      {side}
+      </div>
     </Bar>
   );
 
@@ -262,6 +300,66 @@ export default function DiffView({
     const what = r && !("error" in r) ? (r.what ?? []).filter((c) => c.kind !== "look") : [];
     return stepOf(p.key)?.notes || what.slice(0, 2).map(changeText).join(", ");
   };
+  /** One screen: what it says, before and now with their comments, and its code. */
+  const body = (p: Pair, alone = false) => {
+    const [flowKey, stepKey] = p.key.split("/");
+    const step = stepOf(p.key);
+    const pinsOn = (asset: Asset, zones: Box[] = []) => <Pins ctx={ctx} asset={asset} flowKey={flowKey} stepKey={stepKey} zones={zones} tool={tool} rounded={portraitOf(p) ? "rounded-[17px]" : ""} />;
+    const shots = [p.before?.pathname, p.after?.pathname];
+    const here = ctx.data.comments.filter((c) => c.anchor.type === "asset" && pairOf(ps, every, `${c.anchor.flowKey}/${c.anchor.stepKey}`)?.key === p.key);
+    const threads = here.filter((c) => shots.includes((c.anchor as { pathname?: string }).pathname) && (c.status === "open" || c.id === ctx.focus));
+    const older = here.filter((c) => c.status === "open" && !shots.includes((c.anchor as { pathname?: string }).pathname));
+    return (
+      <>
+        {step?.notes && <p className={`mb-4 max-w-[72ch] ${alone ? "mx-auto text-center text-[15px]" : "text-sm"}`}>{step.notes}</p>}
+        {p.before && p.after ? (
+          <ImageDiff
+            key={rk(p)}
+            mode={mode}
+            design={designOf(p.key)}
+            designLabel={cur.design?.label}
+            before={p.before}
+            after={p.after}
+            pinsOn={pinsOn}
+            pinBefore={base.kind !== "baseline"}
+            result={results[rk(p)]}
+            from={fromLabel}
+            to={`v${cur.number}`}
+            portrait={portraitOf(p)}
+            marked={cur.diff?.screens.find((x) => x.key === p.key && x.before === p.before?.pathname)?.marked}
+          />
+        ) : (
+          <ScreenColumns
+            portrait={portraitOf(p)}
+            cols={[
+              p.before ? { asset: p.before, label: fromLabel, pins: base.kind !== "baseline" && pinsOn(p.before) } : { empty: p.noShot ? "No screenshot" : "This screen did not exist", label: fromLabel },
+              p.after ? { asset: p.after, label: `v${cur.number}`, now: true, pins: pinsOn(p.after) } : { empty: p.noShot ? "No screenshot" : "This screen is gone", label: `v${cur.number}`, now: true },
+              ...(p.after && designOf(p.key) ? [{ asset: designOf(p.key)!, label: cur.design?.label ?? "Design", design: true }] : []),
+            ]}
+          />
+        )}
+        {older.length > 0 && (
+          <ul className="mt-5 grid gap-1 rounded-lg bg-warnbg px-3 py-2 text-sm" aria-label="Still open from earlier versions">
+            {older.map((c) => (
+              <li key={c.id}>
+                <button className="text-left" onClick={() => ctx.setFocus(c.id)}>
+                  <b>#{ctx.numberOf(c)}</b> {c.body} <span className="text-warn">still open since v{c.originRevisionNumber}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {threads.length > 0 && (
+          <ul className="mx-auto mt-6 grid max-w-[720px] gap-2" aria-label="Comments on this screen">
+            {threads.map((c) => (
+              <Item key={c.id} c={c} ctx={ctx} inline />
+            ))}
+          </ul>
+        )}
+        {!alone && <ScreenCode ctx={ctx} screen={p.key} />}
+      </>
+    );
+  };
   const moved = ps.filter((p) => ["changed", "new", "gone"].includes(statusOf(p, results)));
   const openIn = (key: string) => ctx.data.comments.filter((c) => c.status === "open" && "stepKey" in c.anchor && pairOf(ps, every, `${c.anchor.flowKey}/${c.anchor.stepKey}`)?.key === key).length;
   // Screens grouped by flow, in the order they were walked.
@@ -273,13 +371,30 @@ export default function DiffView({
     else groups.push({ key: fk, flow: p.flow, items: [p] });
   }
   const text = cur.summary?.trim() || ctx.data.review.purpose?.trim();
-  const shown = all ? moved : moved.slice(0, 6);
+  const shown = all || moved.length <= MANY ? moved : moved.slice(0, FIRST);
+  const seen = ps.filter(isViewed).length;
+
+  if (at !== null)
+    return (
+      <Present
+        ctx={ctx}
+        ps={ps}
+        at={Math.min(at, ps.length)}
+        go={present}
+        tools={tools}
+        badge={(p) => <ChangeBadge status={statusOf(p, results)} zones={zonesOf(p)} className="shrink-0" />}
+        body={(p) => body(p, true)}
+        isViewed={isViewed}
+        onSeen={(p) => setViewed(p.key, rk(p))}
+        flows={groups.length > 1}
+      />
+    );
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {toolbar}
       <section className="box px-5 py-4" aria-labelledby="d-what" data-testid="what-changes">
-        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <h2 id="d-what" className="text-lg font-semibold">
             What changes
           </h2>
@@ -289,31 +404,35 @@ export default function DiffView({
             {counts.gone > 0 && <Count status="gone" n={counts.gone} label="removed" />}
             {counts.same > 0 && <Count status="same" n={counts.same} label="unchanged" />}
           </span>
-          <span className="ml-auto text-sm tabular-nums text-muted">
-            {ps.filter(isViewed).length} of {ps.length} viewed
-          </span>
+          <button className="btn btn-strong max-sm:min-h-11 max-sm:w-full sm:ml-auto" onClick={() => present(Math.max(0, ps.findIndex((p) => !isViewed(p))))} data-testid="present">
+            <Play size={14} weight="fill" aria-hidden />
+            {seen === 0 ? "One by one" : seen < ps.length ? `Continue, ${ps.length - seen} left` : "See again"}
+          </button>
         </div>
-        {text && <p className="mt-2 line-clamp-4 max-w-[76ch] whitespace-pre-wrap text-[15px] leading-relaxed">{text}</p>}
+        {text && <Text>{text}</Text>}
         {moved.length > 0 && (
-          <ul className="mt-3 grid gap-x-8 md:grid-cols-2">
+          <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(158px,1fr))] gap-x-3 gap-y-4">
             {shown.map((p) => (
-              <li key={p.key} className="border-t border-line">
-                <button onClick={() => goTo(p.key)} className="flex w-full items-start gap-3 py-2.5 text-left text-sm hover:text-accent-ink">
-                  <ChangeBadge status={statusOf(p, results)} zones={zonesOf(p)} className="shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{p.step}</span>
-                    {line(p) && <span className="line-clamp-2 text-muted">{line(p)}</span>}
+              <li key={p.key} className="min-w-0">
+                <button onClick={() => goTo(p.key)} className="group block w-full text-left" title={line(p) || undefined}>
+                  <span className={`relative flex items-center justify-center gap-1.5 rounded-lg bg-sunken px-2 py-3 transition-colors group-hover:bg-neutral ${isViewed(p) ? "opacity-55" : ""}`}>
+                    <Mini asset={p.before} portrait={portraitOf(p)} faded={!!p.after} />
+                    <ArrowRight size={13} className="shrink-0 text-muted" aria-hidden />
+                    <Mini asset={p.after} portrait={portraitOf(p)} />
+                    <span className="absolute left-1.5 top-1.5">{isViewed(p) ? <Seen /> : <ChangeBadge status={statusOf(p, results)} zones={zonesOf(p)} />}</span>
                   </span>
+                  <span className="mt-1.5 line-clamp-2 text-[13px] font-medium leading-snug group-hover:text-accent-ink">{p.step}</span>
                 </button>
               </li>
             ))}
           </ul>
         )}
-        {moved.length > 6 && (
-          <button className="mt-2 text-sm font-medium text-accent-ink hover:underline" onClick={() => setAll(!all)} aria-expanded={all}>
+        {moved.length > MANY && (
+          <button className="mt-3 text-sm font-medium text-accent-ink hover:underline" onClick={() => setAll(!all)} aria-expanded={all}>
             {all ? "Show fewer" : `Show all ${moved.length}`}
           </button>
         )}
+        <Missing ctx={ctx} />
       </section>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
@@ -348,12 +467,7 @@ export default function DiffView({
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
           {ps.map((p) => {
             const st = statusOf(p, results);
-            const [flowKey, stepKey] = p.key.split("/");
             const open = opened[p.key] ?? (st !== "same" && !isViewed(p));
-            const step = stepOf(p.key);
-            const pinsOn = (asset: Asset, zones: Box[] = []) => <Pins ctx={ctx} asset={asset} flowKey={flowKey} stepKey={stepKey} zones={zones} tool={tool} rounded={portraitOf(p) ? "rounded-[17px]" : ""} />;
-            const shots = [p.before?.pathname, p.after?.pathname];
-            const older = ctx.data.comments.filter((c) => c.status === "open" && c.anchor.type === "asset" && c.anchor.flowKey === flowKey && c.anchor.stepKey === stepKey && !shots.includes(c.anchor.pathname));
             return (
               <section key={p.key} data-screen={p.key} aria-label={`${p.flow}, ${p.step}`} className="min-w-0 scroll-mt-[8.5rem] rounded-xl border border-line bg-card">
                 <header className="flex items-center gap-3 px-4 py-3">
@@ -380,44 +494,7 @@ export default function DiffView({
                 </header>
                 {open && (
                   <div className="border-t border-line px-4 pb-6 pt-4">
-                    {step?.notes && <p className="mb-4 max-w-[72ch] text-sm">{step.notes}</p>}
-                    {p.before && p.after ? (
-                      <ImageDiff
-                        key={rk(p)}
-                        mode={mode}
-                        design={designOf(p.key)}
-                        designLabel={cur.design?.label}
-                        before={p.before}
-                        after={p.after}
-                        pinsOn={pinsOn}
-                        pinBefore={base.kind !== "baseline"}
-                        result={results[rk(p)]}
-                        from={fromLabel}
-                        to={`v${cur.number}`}
-                        portrait={portraitOf(p)}
-                        marked={cur.diff?.screens.find((x) => x.key === p.key && x.before === p.before?.pathname)?.marked}
-                      />
-                    ) : (
-                      <ScreenColumns
-                        portrait={portraitOf(p)}
-                        cols={[
-                          p.before ? { asset: p.before, label: fromLabel, pins: base.kind !== "baseline" && pinsOn(p.before) } : { empty: p.noShot ? "No screenshot" : "This screen did not exist", label: fromLabel },
-                          p.after ? { asset: p.after, label: `v${cur.number}`, now: true, pins: pinsOn(p.after) } : { empty: p.noShot ? "No screenshot" : "This screen is gone", label: `v${cur.number}`, now: true },
-                          ...(p.after && designOf(p.key) ? [{ asset: designOf(p.key)!, label: cur.design?.label ?? "Design", design: true }] : []),
-                        ]}
-                      />
-                    )}
-                    {older.length > 0 && (
-                      <ul className="mt-5 grid gap-1 rounded-lg bg-warnbg px-3 py-2 text-sm" aria-label="Still open from earlier versions">
-                        {older.map((c) => (
-                          <li key={c.id}>
-                            <button className="text-left" onClick={() => ctx.setFocus(c.id)}>
-                              <b>#{ctx.numberOf(c)}</b> {c.body} <span className="text-warn">still open since v{c.originRevisionNumber}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                    {body(p)}
                   </div>
                 )}
               </section>
@@ -425,6 +502,181 @@ export default function DiffView({
           })}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** More screens than this and the summary shows the first two rows. */
+const MANY = 18, FIRST = 16;
+
+const Seen = () => (
+  <span className="grid h-6 w-6 place-items-center rounded-full bg-ok text-on-accent" title="Viewed">
+    <Check size={13} weight="bold" aria-label="Viewed" />
+  </span>
+);
+
+/** Half of a before → now pair in the summary. */
+function Mini({ asset, portrait, faded }: { asset?: Asset; portrait: boolean; faded?: boolean }) {
+  const size = portrait ? "h-[124px] w-[58px]" : "h-[68px] w-[60px]";
+  if (!asset) return <span aria-hidden className={`rounded-md border border-dashed border-field ${size}`} />;
+  return (
+    <Frame portrait={portrait} mini className={`shrink-0 ${faded ? "opacity-70" : ""}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={fileUrl(asset.pathname)} alt="" loading="lazy" className={`block object-cover object-top ${size}`} />
+    </Frame>
+  );
+}
+
+/** The summary, folded when it is long: the screens are what matters. */
+function Text({ children }: { children: string }) {
+  const [open, setOpen] = useState(false);
+  const long = children.length > 260 || children.split("\n").length > 3;
+  return (
+    <div className="mt-2 max-w-[80ch]">
+      <p className={`whitespace-pre-wrap text-[15px] leading-relaxed ${open || !long ? "" : "line-clamp-3"}`}>{children}</p>
+      {long && (
+        <button className="mt-0.5 text-sm font-medium text-accent-ink hover:underline" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Less" : "More"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One screen at a time over the whole window, with the arrow keys. Moving on ticks the
+ * screen as viewed; after the last one, the verdict.
+ */
+function Present({
+  ctx,
+  ps,
+  at,
+  go,
+  tools,
+  badge,
+  body,
+  isViewed,
+  onSeen,
+  flows,
+}: {
+  ctx: Ctx;
+  ps: Pair[];
+  at: number;
+  go: (i: number | null) => void;
+  tools: React.ReactNode;
+  badge: (p: Pair) => React.ReactNode;
+  body: (p: Pair) => React.ReactNode;
+  isViewed: (p: Pair) => boolean;
+  onSeen: (p: Pair) => void;
+  flows: boolean;
+}) {
+  const p = ps[at] as Pair | undefined;
+  const scroller = useRef<HTMLDivElement>(null);
+  const next = () => {
+    if (!p) return;
+    onSeen(p);
+    go(at + 1);
+  };
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    keys.current = (e) => {
+      const t = e.target as HTMLElement;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || document.querySelector("dialog[open]")) return;
+      if (e.key === "ArrowRight" || e.key === "j") next();
+      else if ((e.key === "ArrowLeft" || e.key === "k") && at > 0) go(at - 1);
+      else if (e.key === "Escape") go(null);
+      else return;
+      e.preventDefault();
+    };
+  });
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", on);
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", on);
+      document.body.style.overflow = was;
+    };
+  }, []);
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: 0 });
+    // The next screen, ready before it is asked for.
+    for (const x of ps.slice(at + 1, at + 3)) for (const a of [x.before, x.after]) if (a) new Image().src = fileUrl(a.pathname);
+  }, [at, ps]);
+  const open = ctx.data.comments.filter((c) => c.status === "open").length;
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col bg-paper" role="region" aria-label="Screens, one by one" data-testid="presenting">
+      <header className="flex items-center gap-3 border-b border-line bg-card px-4 py-2.5">
+        {p && badge(p)}
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base font-semibold">{p ? p.step : ctx.data.review.title}</h2>
+          {p && flows && <p className="truncate text-xs text-muted">{p.flow}</p>}
+        </div>
+        <div className="max-sm:hidden">{p && tools}</div>
+        <button className="btn btn-quiet !px-2" onClick={() => go(null)} aria-label="Close" title="Close (Esc)">
+          <X size={18} aria-hidden />
+        </button>
+      </header>
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+        {p ? (
+          <div className="mx-auto max-w-[1280px]" key={p.key} data-screen={p.key}>
+            {body(p)}
+          </div>
+        ) : (
+          <div className="mx-auto grid max-w-md justify-items-center gap-5 pt-[14vh] text-center">
+            <span className="grid h-14 w-14 place-items-center rounded-full bg-okbg text-ok">
+              <Check size={28} weight="bold" aria-hidden />
+            </span>
+            <p className="text-xl font-semibold">
+              {ps.length === 1 ? "That was the only screen" : `You have seen all ${ps.length} screens`}
+              {open > 0 && <span className="mt-1 block text-[15px] font-normal text-muted">{open === 1 ? "1 open comment" : `${open} open comments`}</span>}
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {ctx.finish ? (
+                ctx.finish.verdict ? (
+                  <>
+                    <button className="btn min-h-10" onClick={() => ctx.finish!.open("changes")}>
+                      Request changes
+                    </button>
+                    <button className="btn btn-primary min-h-10" onClick={() => ctx.finish!.open("approve")}>
+                      <Check size={16} weight="bold" aria-hidden /> Approve
+                    </button>
+                  </>
+                ) : (
+                  <button className="btn btn-primary min-h-10" onClick={() => ctx.finish!.open("finish")}>
+                    Finish review
+                  </button>
+                )
+              ) : (
+                <button className="btn btn-primary min-h-10" onClick={() => go(null)}>
+                  Back to the review
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      <footer className="flex items-center gap-3 border-t border-line bg-card px-4 py-2.5">
+        <button className="btn min-h-10" disabled={at === 0} onClick={() => go(at - 1)} aria-label="Previous screen">
+          <ArrowLeft size={16} aria-hidden /> <span className="max-sm:sr-only">Previous</span>
+        </button>
+        <ol className="flex min-w-0 flex-1 items-center justify-center gap-1" aria-label="Screens">
+          {ps.map((x, i) => (
+            <li key={x.key} className="min-w-0 max-w-10 flex-1">
+              <button className="group block w-full py-3" onClick={() => go(i)} aria-label={`${i + 1}. ${x.step}`} aria-current={i === at ? "step" : undefined} title={x.step}>
+                <span className={`block rounded-full transition-[height,background-color] ${i === at ? "h-2 bg-ink" : isViewed(x) ? "h-1 bg-ok group-hover:h-2" : "h-1 bg-line group-hover:h-2"}`} />
+              </button>
+            </li>
+          ))}
+        </ol>
+        <span className="tabular text-sm text-muted max-sm:hidden">
+          {Math.min(at + 1, ps.length)} of {ps.length}
+        </span>
+        <button className="btn btn-strong min-h-10" disabled={!p} onClick={next}>
+          {at >= ps.length - 1 ? "Done" : "Next"} <ArrowRight size={16} aria-hidden />
+        </button>
+      </footer>
     </div>
   );
 }
@@ -502,7 +754,7 @@ function Empty({
 /** Image sized to its shape: phones by height (they fit the screen), windows by width. */
 const imgCls = (portrait: boolean) =>
   portrait
-    ? "block h-auto max-h-[max(420px,calc(100dvh-16rem))] w-auto max-w-full"
+    ? "min-h-[280px] min-w-[140px] block h-auto max-h-[max(420px,calc(100dvh-16rem))] w-auto max-w-full"
     : "block h-auto w-full";
 
 function Zones({ boxes, cls = "", ghost }: { boxes: Box[]; cls?: string; ghost?: boolean }) {
@@ -568,7 +820,7 @@ function ScreenColumns({ cols, portrait }: { cols: Col[]; portrait: boolean }) {
           </button>
         ))}
       </div>
-      <div className={portrait ? `grid items-start justify-center gap-4 lg:gap-8 ${three ? "sm:grid-cols-3" : "sm:grid-cols-2"}` : `grid gap-4 ${three ? "xl:grid-cols-3" : "sm:grid-cols-2"}`}>
+      <div className={portrait ? `grid items-start justify-center gap-4 lg:gap-12 ${three ? "sm:grid-cols-[repeat(3,minmax(0,auto))]" : "sm:grid-cols-[repeat(2,minmax(0,auto))]"}` : `grid gap-4 ${three ? "xl:grid-cols-3" : "sm:grid-cols-2"}`}>
         {cols.map((c, i) => (
           <figure key={i} className={`flex min-w-0 flex-col gap-2 ${portrait ? "items-center" : ""} ${i === at ? "" : "max-sm:hidden"}`}>
             <figcaption className="flex items-center gap-2 text-sm font-semibold">
@@ -583,7 +835,7 @@ function ScreenColumns({ cols, portrait }: { cols: Col[]; portrait: boolean }) {
                 {c.pins}
               </Frame>
             ) : (
-              <p className="grid min-h-48 w-full max-w-72 place-items-center rounded-xl border border-dashed border-line px-6 text-center text-sm text-muted">{c.empty}</p>
+              <p className={`grid place-items-center border border-dashed border-field px-6 text-center text-sm text-muted ${portrait ? "aspect-[9/19] h-[max(420px,calc(100dvh-16rem))] max-w-full rounded-[22px] max-sm:h-80" : "min-h-48 w-full rounded-xl"}`}>{c.empty}</p>
             )}
           </figure>
         ))}

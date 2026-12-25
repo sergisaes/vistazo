@@ -8,6 +8,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { inflateSync } from "node:zlib";
 
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -222,6 +223,12 @@ function android(dev = {}) {
       }
       return out.slice(0, 40);
     },
+    /** Name of the screen, from a testID marker in the tree (`screen:Cart` by default). */
+    async screen(marker = "^screen:(.+)$") {
+      const re = new RegExp(marker);
+      // The last one is the one on top.
+      return (await nodes()).map((n) => re.exec(n.id.replace(/^[\w.]+:id\//, ""))?.[1] ?? re.exec(n.desc)?.[1]).filter(Boolean).pop();
+    },
     /** Text on screen and where (fractions): lets the diff say what changed in words. */
     async texts() {
       const s = await screen();
@@ -245,9 +252,47 @@ function android(dev = {}) {
       if (dev.screenshot === "maestro") return maestroShot(file, dev.serial || process.env.ANDROID_SERIAL, dev.package);
       const png = await raw(["exec-out", "screencap", "-p"]);
       if (png.length < 100 || png.readUInt32BE(0) !== 0x89504e47) throw new Error("The device did not return a screenshot (is the screen on and unlocked?)");
+      // A secure surface comes out black: ask Maestro, if it is here, instead of keeping a black picture.
+      if (blankPng(png)) {
+        if (!hasMaestro()) throw new Error("The screenshot came out black: the app draws on a secure surface. Install Maestro and Vistazo will use it, or pass an image with --file.");
+        return maestroShot(file, dev.serial || process.env.ANDROID_SERIAL, dev.package);
+      }
       await writeFile(file, png);
     },
   };
+}
+
+/** Is almost every pixel black? (Reads the PNG itself, no image library.) */
+export function blankPng(png) {
+  try {
+    const depth = png[24], type = png[25], w = png.readUInt32BE(16);
+    if (depth !== 8 || png[28]) return false;
+    const parts = [];
+    for (let i = 8; i + 8 < png.length; i += 12 + png.readUInt32BE(i)) if (png.toString("ascii", i + 4, i + 8) === "IDAT") parts.push(png.subarray(i + 8, i + 8 + png.readUInt32BE(i)));
+    const raw = inflateSync(Buffer.concat(parts));
+    const bpp = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[type], row = w * bpp + 1;
+    if (type === 3) return false;
+    // Undo the row filters and look at the middle of the screen (the status bar is drawn apart).
+    let prev = Buffer.alloc(row - 1), lit = 0, seen = 0;
+    const rows = raw.length / row;
+    for (let y = 0; y < rows; y++) {
+      const f = raw[y * row], cur = Buffer.from(raw.subarray(y * row + 1, (y + 1) * row));
+      for (let x = 0; f && x < cur.length; x++) {
+        const a = x >= bpp ? cur[x - bpp] : 0, b = prev[x], c = x >= bpp ? prev[x - bpp] : 0;
+        const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        cur[x] += f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      prev = cur;
+      if (y < rows * 0.08 || y > rows * 0.93 || y % 8) continue;
+      for (let x = 0; x < w; x += 8) {
+        seen++;
+        if (cur[x * bpp] > 12 || cur[x * bpp + Math.min(1, bpp - 1)] > 12) lit++;
+      }
+    }
+    return seen > 0 && lit / seen < 0.002;
+  } catch {
+    return false;
+  }
 }
 
 // ---------- iOS simulator (simctl) ----------
@@ -293,6 +338,14 @@ function ios(dev = {}) {
   };
 }
 
+const hasMaestro = () => {
+  try {
+    execFileSync(maestroBin(), ["--version"], { stdio: "ignore", timeout: 30000 });
+    return true;
+  } catch {
+    return false;
+  }
+};
 const maestroBin = () => process.env.MAESTRO_BIN || (existsSync(path.join(os.homedir(), ".maestro/bin/maestro")) ? path.join(os.homedir(), ".maestro/bin/maestro") : "maestro");
 
 /** Runs a Maestro flow (taps, typing, scrolling) on the device; the screenshot comes after. */
@@ -357,12 +410,13 @@ export async function captureDevice(cfg, { outDir, target = {}, log = console.er
             throw new Error(`${flow.key}/${step.key}: ${e.message}`);
           }
         }
-        const s = { key: step.key, title: step.title, notes: step.notes, files: [] };
+        const s = { key: step.key, title: step.title, notes: step.notes, source: step.source, files: [] };
         if (step.capture !== false) {
           await sleep(step.settleMs ?? settle);
           const f = path.join(outDir, `${flow.key}__${step.key}.png`);
           const ignore = (await d.ignored?.([...(cfg.ignore || []), ...(flow.ignore || []), ...(step.ignore || [])])) || [];
           const texts = (await d.texts?.().catch(() => [])) || [];
+          s.source ??= await d.screen?.(cfg.screenMarker).catch(() => undefined);
           await d.screenshot(f);
           s.files.push(f);
           if (ignore.length) s.ignore = ignore;

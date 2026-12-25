@@ -1,5 +1,5 @@
 // Vistazo MCP server (stdio). Tools for the coding agent: publish a version and READ
-// the feedback. It does not comment, resolve, approve, deploy or touch git: that is for
+// the feedback. It does not open comments, resolve, approve, deploy or touch git: that is for
 // people. No tool writes anywhere outside Vistazo.
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +7,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { readFile } from "node:fs/promises";
-import { capture, captureForPublish, client, downloadCommentImages, downloadDiff, env, fromDir, gitBranch, gitCommit, latestRevision, loadConfig, loadKit, pickFlows, prForBranch, publish, scanKit, targetsFrom } from "./core.mjs";
+import { capture, captureForPublish, client, downloadCommentImages, downloadDiff, env, fromDir, gitBranch, gitCommit, latestRevision, loadConfig, loadKit, pickFlows, prForBranch, publish, publishPr, scanKit, targetsFrom } from "./core.mjs";
 
 export async function serve() {
   const e = env();
@@ -30,6 +30,56 @@ export async function serve() {
     onlyChanged: z.boolean().optional().describe("Capture only the flows whose `paths` match the files this branch changed"),
   };
   const mobilePlat = (p) => (p === "android" || p === "ios" ? "mobile" : p);
+
+  server.tool(
+    "vistazo_pr",
+    "Turns a pull request into a visual review, on its own: title, summary, code, the screens the code touches and the screenshots (those taken with vistazo_shot on its branch, a folder, or the ones in the PR description). Safe to repeat: it only publishes a version when there are new screenshots. Reads GitHub through gh and never writes there. Answers with the link and the screens still without a screenshot.",
+    {
+      pr: z.string().optional().describe("Number, link or branch (defaults to the PR of the current branch)"),
+      summary: z.string().optional().describe("What changes, in two or three plain sentences for someone who has not seen the code (defaults to the summary of the PR)"),
+      shots: z.string().optional().describe("Folder with the screenshots of this version (<flow>__<step>.png, or a Maestro run)"),
+      baseShots: z.string().optional().describe("Folder with the same screens before the change"),
+    },
+    async (a) => {
+      const cfg = await loadConfig();
+      const notes = [];
+      const r = await publishPr(api, e.project || cfg.project, cfg, a.pr, { summary: a.summary, shots: a.shots, baseShots: a.baseShots, log: (m) => notes.push(m) });
+      const url = r.url.startsWith("/") ? e.url + r.url : r.url;
+      const what = r.same ? "Nothing new since last time" : r.updated ? "Code updated, same screenshots as before" : `v${r.number}: ${r.now} screen(s) now, ${r.before} before`;
+      const miss = (r.missing ?? []).filter((m) => m.direct);
+      return text([`${what}. ${url}`, ...(miss.length ? [`Edited screens to photograph: ${miss.map((m) => `${m.name} (${m.path})`).join(", ")}`] : []), ...notes].join("\n"));
+    },
+  );
+
+  server.tool(
+    "vistazo_shot",
+    "Photographs what the connected phone or emulator shows right now and keeps it for the current branch, outside the repo, until vistazo_pr publishes it. Take each screen twice, with the same name: before=true on the old version, and again on the new one. Returns the image: look at it, and take it again if it shows a spinner, a prompt or the wrong screen.",
+    {
+      title: z.string().optional().describe("Name of the screen as its user would say it (defaults to the heading on screen)"),
+      flow: z.string().optional().describe("Path it belongs to, when the change has more than one"),
+      before: z.boolean().optional().describe("How it was: taken on the version before the change"),
+      note: z.string().optional().describe("One short sentence: what changes here"),
+      source: z.string().optional().describe("File of the screen in the repo: links the screenshot to its code"),
+      file: z.string().optional().describe("Use this image instead of the phone's screen"),
+    },
+    async (a) => {
+      const { addShot } = await import("./shots.mjs");
+      const r = await addShot(await loadConfig(), a);
+      const type = /\.jpe?g$/.test(r.file) ? "image/jpeg" : r.file.endsWith(".webp") ? "image/webp" : "image/png";
+      return { content: [{ type: "text", text: `${r.title} (${a.before ? "before" : "now"})${r.pair ? ", paired" : ""}. ${r.counts.now} now, ${r.counts.before} before.` }, { type: "image", data: (await readFile(r.file)).toString("base64"), mimeType: type }] };
+    },
+  );
+
+  server.tool(
+    "vistazo_answer",
+    "Answers a reviewer's comment: that it is fixed (after publishing the version that fixes it) or with a reply. It never resolves a comment: whoever wrote it checks it and ticks it.",
+    { comment: z.string().describe("Comment id, from vistazo_feedback"), fixed: z.boolean().optional().describe("Mark it as fixed in the latest version"), note: z.string().optional().describe("What changed, or the reply"), url: z.string().optional().describe("PR or commit that fixes it") },
+    async (a) => {
+      if (!a.fixed && !a.note) throw new Error("Say what to answer (note), or fixed: true");
+      await api.post(`/api/comments/${encodeURIComponent(a.comment)}`, a.fixed ? { action: "fixed", body: a.note, latest: true, ...(a.url ? { url: a.url } : {}) } : { action: "reply", body: a.note });
+      return text(a.fixed ? "Marked as fixed. The reviewer checks it." : "Replied.");
+    },
+  );
 
   server.tool(
     "vistazo_publish",

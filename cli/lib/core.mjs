@@ -2,13 +2,16 @@
 // The runner runs in YOUR environment (not on the hosted backend): Playwright needs a
 // real browser and Vercel serverless functions are not the place for that.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readFile, readdir, stat, mkdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, rm, stat, mkdir, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { put } from "@vercel/blob/client";
 import { captureDevice } from "./devices.mjs";
+import { globRe } from "./globs.mjs";
 
 export function env() {
   const url = (process.env.VISTAZO_URL || "").replace(/\/$/, "");
@@ -22,6 +25,9 @@ export function client({ url, key }) {
   if (!key) throw new Error("Missing VISTAZO_API_KEY (the app's agent key; never store it in the repo)");
   const call = async (method, p, body, type) => {
     const raw = type !== undefined;
+    // After long synchronous work (git, following imports) the server has closed the idle
+    // connection and Node has not noticed yet: let it, or the request goes to a dead socket.
+    await new Promise((ok) => setTimeout(ok, 20));
     const res = await fetch(url + p, {
       method,
       headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": raw ? type : "application/json" } : {}) },
@@ -31,7 +37,7 @@ export function client({ url, key }) {
     if (!res.ok) throw new Error(`${method} ${p} → ${res.status}: ${data.error || ""}${data.issues ? " " + JSON.stringify(data.issues) : ""}`);
     return data;
   };
-  return { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b), put: (p, bytes, type) => call("PUT", p, bytes, type) };
+  return { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b), patch: (p, b) => call("PATCH", p, b), put: (p, bytes, type) => call("PUT", p, bytes, type) };
 }
 
 const TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", webm: "video/webm", mp4: "video/mp4", mov: "video/quicktime", pdf: "application/pdf", zip: "application/zip", html: "text/html", json: "application/json", txt: "text/plain" };
@@ -88,6 +94,8 @@ export async function upload(api, project, file, origin = "playwright", caption)
  * folder or at the git root. No secrets: the key goes in VISTAZO_API_KEY.
  */
 export async function loadConfig(file) {
+  // VISTAZO_CONFIG: a config that lives outside the repo (a try-out, or a repo that is not yours to change).
+  file ||= process.env.VISTAZO_CONFIG;
   const tries = file ? [file] : ["vistazo.json", "vistazo.config.json"].flatMap((f) => [f, path.join(gitRoot() || ".", f)]);
   for (const f of tries) {
     try {
@@ -102,7 +110,7 @@ export async function loadConfig(file) {
   return { flows: [], _dir: process.cwd() };
 }
 
-function gitRoot() {
+export function gitRoot() {
   try {
     return execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
@@ -166,20 +174,6 @@ export async function captureVersions(cfg, { base, head, outDir, log = console.e
 }
 
 // ---------- Only the screens a change can affect ----------
-
-const globRe = (g) =>
-  new RegExp(
-    "^" +
-      g
-        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*\*\//g, "\u0000")
-        .replace(/\*\*/g, "\u0001")
-        .replace(/\*/g, "[^/]*")
-        .replace(/\?/g, "[^/]")
-        .replace(/\u0000/g, "(?:.*/)?")
-        .replace(/\u0001/g, ".*") +
-      "$",
-  );
 
 /** Files this branch changed against `base` (merge base, like a PR), read only. */
 export function changedFiles(base = "origin/main", cwd = process.cwd()) {
@@ -257,7 +251,7 @@ export async function captureWeb(cfg, { baseUrl, outDir, log = console.error }) 
           else if (op === "expectText") await page.getByText(sub(v)).first().waitFor({ timeout: 5000 });
           else throw new Error(`Unknown action in ${flow.key}/${step.key}: ${op}`);
         }
-        const s = { key: step.key, title: step.title, notes: step.notes, url: page.url(), files: [] };
+        const s = { key: step.key, title: step.title, notes: step.notes, source: step.source, url: page.url(), files: [] };
         if (step.capture !== false) {
           await page.evaluate(() => document.fonts?.ready).catch(() => {});
           await page.waitForTimeout(cfg.settleMs ?? 250);
@@ -298,6 +292,15 @@ export async function fromDir(dir, cfg) {
   if (names.includes("manifest.json")) {
     const m = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
     return m.flows.map((f) => ({ ...f, steps: f.steps.map((s) => ({ ...s, files: s.files.map((x) => (path.isAbsolute(x) ? x : path.join(dir, x))) })) }));
+  }
+  if (cfg.maestro) {
+    const { fromMaestro } = await import("./maestro.mjs");
+    const run = await fromMaestro(dir, path.resolve(gitRoot() || cfg._dir || ".", cfg.maestro)).catch((e) => {
+      // An older branch may not have the tests yet: the file names are enough.
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    });
+    if (run) return run;
   }
   const flows = new Map();
   for (const n of names) {
@@ -622,4 +625,80 @@ export async function downloadCommentImages(json, outDir, { url, key }) {
     out[c.id] = f;
   }
   return out;
+}
+
+// ---------- From a pull request ----------
+
+/** App settings that travel with a version (from vistazo.json). */
+export const lookOf = (cfg, platform = cfg.platform) => {
+  const p = platform === "android" || platform === "ios" ? "mobile" : platform;
+  const look = { ...(p ? { platform: p } : {}), ...(cfg.kinds ? { kinds: cfg.kinds } : {}), ...(cfg.baseBranch ? { baseBranch: cfg.baseBranch } : {}), ...(cfg.repo ? { repo: cfg.repo } : {}) };
+  return Object.keys(look).length ? look : undefined;
+};
+
+/**
+ * Publishes a PR: its description, its screenshots (those taken with `vistazo shot` on its
+ * branch, a folder, or the ones in the description), its code and the screens it touches.
+ * New screenshots make a new version; without them, the review just follows the PR.
+ */
+export async function publishPr(api, project, cfg, ref, { shots, baseShots, baseLabel, summary, force, onlyScreens, cwd = process.cwd(), log = console.error } = {}) {
+  const P = await import("./pr.mjs");
+  const { flowsFromShots, shotsDir } = await import("./shots.mjs");
+  const { visible } = await import("./impact.mjs");
+  const pr = P.readPr(ref, { cwd, repo: cfg.repo });
+  const { reviews } = await api.get(`/api/projects/${project}/reviews`);
+  const prior = reviews.find((r) => r.prUrl === pr.url) ?? reviews.find((r) => r.branch === pr.headRefName && r.status === "open");
+  const info = P.prInfo(pr);
+
+  let flows = [], base = [], design = [], from = "description", parts = P.shotsInBody(pr.body).map((x) => [x.before, x.after, x.design].join());
+  const hashes = () => flows.concat(base).flatMap((f) => f.steps.flatMap((s) => s.files)).map((f) => createHash("sha256").update(readFileSync(f)).digest("hex"));
+  if (shots) {
+    flows = await fromDir(shots, cfg);
+    base = baseShots ? await fromDir(baseShots, cfg) : [];
+    from = "folder";
+  } else {
+    const mine = await flowsFromShots(shotsDir(cfg, pr.headRefName));
+    if (mine.flows.length || mine.base.length) ({ flows, base } = mine), (from = "shots");
+  }
+  if (from !== "description") parts = hashes();
+  const digest = P.digestOf(parts);
+  // New screenshots make a version. Without them, the review only follows the PR and its code.
+  const fresh = force || (parts.length > 0 && prior?.digest !== digest);
+  const tmp = path.join(os.tmpdir(), `vistazo-pr-${pr.number}-${Date.now()}`);
+  if (from === "description" && fresh) ({ flows, base, design } = await P.flowsFromBody(pr, { outDir: tmp, cwd, log }));
+  const has = flows.length > 0 || base.length > 0;
+  if (!force && prior && prior.pr?.sha === pr.headRefOid && !(fresh && has)) {
+    await api.patch(`/api/reviews/${prior.id}`, { pr: info });
+    return { same: true, pr, url: `/r/${prior.latestRevisionId}` };
+  }
+  // In bulk, a PR with nothing to see (backend, CI…) is not a visual review.
+  if (onlyScreens && !prior && !has && !visible(pr.files.map((f) => f.path))) return { skipped: true, pr };
+  P.haveCommit(pr, cwd);
+  // The screens to match with the code: the ones being published, or the ones already there.
+  const shown = has || !prior ? flows : (await api.get(`/api/revisions/${prior.latestRevisionId}`)).revision.flows.map((f) => ({ ...f, steps: f.steps.filter((s) => s.assets.length) }));
+  const code = P.codeOf({ files: pr.files, cfg, flows: shown, cwd, ref: pr.headRefOid, log });
+  const text = summary ?? P.summaryOf(pr.body);
+  if (prior && !has) {
+    await api.patch(`/api/reviews/${prior.id}`, { pr: info, code, target: pr.baseRefName, prUrl: pr.url });
+    return { updated: true, pr, url: `/r/${prior.latestRevisionId}`, missing: code.missing };
+  }
+  if (onlyScreens && !prior && !has && !code.missing.length && !code.shared.length) return { skipped: true, pr };
+  const review = { ...(prior ? { id: prior.id } : {}), branch: pr.headRefName, title: pr.title.slice(0, 160), prUrl: pr.url, target: pr.baseRefName, pr: info, code, digest };
+  const tests = P.testsOf(pr.body);
+  const r = await publish(api, project, {
+    title: pr.title.slice(0, 160),
+    summary: text,
+    previews: cfg.open || [],
+    meta: { branch: pr.headRefName, commit: pr.headRefOid, base: pr.baseRefName },
+    flows,
+    base: base.length ? { label: baseLabel || pr.baseRefName.slice(0, 60), flows: base } : undefined,
+    design: design.length ? { label: "Design", flows: design } : undefined,
+    origin: "external",
+    review: { ...review, purpose: text, ...(tests.length ? { testPlan: tests } : {}) },
+    app: lookOf(cfg),
+    log: () => {},
+  });
+  await rm(tmp, { recursive: true, force: true });
+  const n = (fs) => fs.reduce((a, f) => a + f.steps.length, 0);
+  return { ...r, pr, from, now: n(flows), before: n(base), missing: code.missing };
 }
