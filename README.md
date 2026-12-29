@@ -63,6 +63,7 @@ in `DESIGN.md`.
 3. **Review**. Each concept (a `review` in the API) has three tabs:
    - **Versions**: v1, v2… with their note, verdict and comments, and every screen in all its versions side by side.
      `vistazo publish --concept "Fast checkout" --shots dir` adds the next one; no branch or PR needed.
+     No screenshots yet? `--design https://claude.ai/artifact/…` (or Figma) makes the version open that link.
    - **Screens**: one version in full: what changes, before, now, the app live (web) or **on mobile** (Expo/Metro QR,
      EAS Update, deep link, download). On the side: comments, **test kit** and checks.
    - **Details**: description, what to test with its progress, and everything that happened in order.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { conceptTitle, evolve, isFresh, slimFlows, versionOf, type SlimFlow } from "../src/lib/evolution";
+import { conceptTitle, evolve, isFresh, linkName, linksOf, slimFlows, versionOf, type SlimFlow } from "../src/lib/evolution";
 import type { Comment, Flow } from "../src/lib/model";
 
 const flow = (key: string, steps: Record<string, string | null>): SlimFlow => ({
@@ -57,4 +57,13 @@ test("a commit title reads as the design it is about", () => {
 test("slim screens keep the image and drop what only the comparison needs", () => {
   const f = [{ key: "a", title: "A", steps: [{ key: "s", title: "S", assets: [{ id: "1", kind: "image", pathname: "x", name: "x", contentType: "image/png", origin: "manual", width: 2, height: 4, texts: [] }] }] }] as unknown as Flow[];
   assert.deepEqual(slimFlows(f)[0].steps[0], { key: "s", title: "S", shot: { id: "1", pathname: "x", width: 2, height: 4 } });
+});
+
+test("a version opens its artifact: web links only, named when nobody did", () => {
+  assert.deepEqual(
+    linksOf({ liveUrl: undefined, previews: [{ kind: "web", label: "", url: "https://claude.ai/artifact/abc" }, { kind: "web", label: "Plan B", url: "https://www.figma.com/x" }, { kind: "qr", label: "x", url: "exp://1" }, { kind: "web", label: "bad", url: "ftp://x" }] }),
+    [{ label: "Artifact", url: "https://claude.ai/artifact/abc" }, { label: "Plan B", url: "https://www.figma.com/x" }],
+  );
+  assert.equal(linkName("https://www.figma.com/design/1"), "Figma");
+  assert.equal(linkName("https://notclaude.ai/x"), "notclaude.ai");
 });

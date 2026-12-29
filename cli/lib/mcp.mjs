@@ -100,7 +100,7 @@ export async function serve() {
       open: z
         .array(z.object({ kind: z.enum(["qr", "deeplink", "download", "web"]), label: z.string(), url: z.string(), instructions: z.string().optional() }))
         .optional()
-        .describe("How to open this version on a phone: Expo/Metro QR, EAS Update, deep link, TestFlight, APK…"),
+        .describe("Where this version opens. For a design, kind \"web\" with the link of its Claude artifact or Figma (then no screenshots are needed). For an app, how to open it on a phone: Expo/Metro QR, EAS Update, deep link, TestFlight, APK…"),
     },
     async (a) => {
       const cfg = await loadConfig(a.config);

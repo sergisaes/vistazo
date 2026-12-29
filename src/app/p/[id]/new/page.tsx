@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import TopBar, { Crumb } from "@/components/TopBar";
 import { ErrorNote } from "@/components/ui";
+import { linkName } from "@/lib/evolution";
 import { api, fileUrl, slug, uploadFile } from "@/lib/client";
 import type { ReviewSummary } from "@/lib/revisions";
 
@@ -30,6 +31,7 @@ export default function Publish() {
   const [testData, setTestData] = useState("");
   const [branch, setBranch] = useState("");
   const [prUrl, setPrUrl] = useState("");
+  const [link, setLink] = useState("");
   const [liveUrl, setLiveUrl] = useState("");
   const [previews, setPreviews] = useState<Pv[]>([]);
   const [flows, setFlows] = useState<F[]>([]);
@@ -135,10 +137,10 @@ export default function Publish() {
           title: title.trim() || current?.title || "",
           summary,
           liveUrl: liveUrl || undefined,
-          previews: previews.filter((p) => p.url.trim()),
+          previews: [...(link.trim() ? [{ kind: "web", label: linkName(link.trim()), url: link.trim() }] : []), ...previews.filter((p) => p.url.trim() && p.url.trim() !== link.trim())],
           flows,
           source: "form",
-          review: target === "new" ? { title: title.trim(), purpose: summary, testData, branch: branch.trim() || undefined, prUrl: prUrl.trim() || undefined } : { id: target },
+          review: target === "new" ? { title: title.trim(), purpose: "", testData, branch: branch.trim() || undefined, prUrl: prUrl.trim() || undefined } : { id: target },
         },
       });
       location.href = `/r/${r.id}`;
@@ -156,9 +158,9 @@ export default function Publish() {
         <Crumb>Publish</Crumb>
       </TopBar>
       <main className="mx-auto w-full max-w-3xl px-4 py-8">
-        <h1 className="text-2xl font-semibold tracking-tight">Publish for review</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{target === "new" ? "New concept" : `New version of ${current?.title ?? ""}`}</h1>
         <p className="mt-1 max-w-[65ch] text-sm text-muted">
-          The same thing your agent does with <code className="font-mono">vistazo publish</code>. A review is one change with its purpose; each round of fixes is a new version inside it.
+          A feature you are designing. Paste the link of its artifact; every round is a new version.
         </p>
 
         <section className="card mt-6 grid gap-5 p-5" aria-label="Review details">
@@ -167,10 +169,10 @@ export default function Publish() {
               Where
             </label>
             <select id="target" className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="new">New review</option>
+              <option value="new">New concept</option>
               {reviews.map((r) => (
                 <option key={r.id} value={r.id}>
-                  New version (v{r.version + 1}) of #{r.number} {r.title}
+                  New version (v{r.version + 1}) of {r.title}
                 </option>
               ))}
             </select>
@@ -180,36 +182,15 @@ export default function Publish() {
             <>
               <div>
                 <label className="label" htmlFor="t">
-                  Title
+                  Name
                 </label>
                 <input id="t" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New cart and checkout" required />
               </div>
               <div>
                 <label className="label" htmlFor="s">
-                  What changes
+                  What this version proposes {opt}
                 </label>
-                <textarea id="s" className="input" rows={4} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="What you changed and what to look at." />
-              </div>
-              <div>
-                <label className="label" htmlFor="td">
-                  Test notes {opt}
-                </label>
-                <textarea id="td" className="input font-mono text-sm" rows={2} value={testData} onChange={(e) => setTestData(e.target.value)} placeholder="Test user, test card…" />
-                <p className="hint">Test data only. Never real passwords or real data.</p>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="label" htmlFor="br">
-                    Branch {opt}
-                  </label>
-                  <input id="br" className="input font-mono text-sm" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="feature/checkout" />
-                </div>
-                <div>
-                  <label className="label" htmlFor="pr">
-                    PR link {opt}
-                  </label>
-                  <input id="pr" type="url" className="input" value={prUrl} onChange={(e) => setPrUrl(e.target.value)} placeholder="https://github.com/…/pull/42" />
-                </div>
+                <textarea id="s" className="input" rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="The idea, and what to look at." />
               </div>
             </>
           ) : (
@@ -235,6 +216,43 @@ export default function Publish() {
             </>
           )}
 
+          <div>
+            <label className="label" htmlFor="lk">
+              Link to the design
+            </label>
+            <input id="lk" type="url" className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://claude.ai/artifact/…" />
+            <p className="hint">A Claude artifact, Figma… It is what this version opens. Whoever opens it needs access there.</p>
+          </div>
+        </section>
+
+        <details className="mt-5" open={target !== "new" && flows.length > 0 ? true : undefined}>
+          <summary className="cursor-pointer text-sm font-medium">Screenshots, PR and test data {opt}</summary>
+        <section className="card mt-3 grid gap-5 p-5" aria-label="More details">
+          {target === "new" && (
+            <>
+              <div>
+                <label className="label" htmlFor="td">
+                  Test notes {opt}
+                </label>
+                <textarea id="td" className="input font-mono text-sm" rows={2} value={testData} onChange={(e) => setTestData(e.target.value)} placeholder="Test user, test card…" />
+                <p className="hint">Test data only. Never real passwords or real data.</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="label" htmlFor="br">
+                    Branch {opt}
+                  </label>
+                  <input id="br" className="input font-mono text-sm" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="feature/checkout" />
+                </div>
+                <div>
+                  <label className="label" htmlFor="pr">
+                    PR link {opt}
+                  </label>
+                  <input id="pr" type="url" className="input" value={prUrl} onChange={(e) => setPrUrl(e.target.value)} placeholder="https://github.com/…/pull/42" />
+                </div>
+              </div>
+            </>
+          )}
           <div>
             <label className="label" htmlFor="u">
               Live link {opt}
@@ -382,12 +400,14 @@ export default function Publish() {
           ))}
         </section>
 
+        </details>
+
         <div className="mt-6">
           <ErrorNote>{err}</ErrorNote>
         </div>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <button className="btn btn-primary" disabled={!ready || busy > 0 || sending} onClick={publish}>
-            {target === "new" ? "Publish review" : `Publish v${(current?.version ?? 0) + 1}`}
+            {target === "new" ? "Publish v1" : `Publish v${(current?.version ?? 0) + 1}`}
           </button>
           <Link href={`/p/${id}`} className="btn btn-quiet">
             Cancel

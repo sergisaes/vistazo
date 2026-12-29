@@ -78,7 +78,7 @@ export default function Walk({
         {text && <p className="basis-full text-sm text-muted">{text}</p>}
       </header>
       {!steps.length && <Empty>{side === "before" ? "This could not be done before." : "This flow is gone."}</Empty>}
-      <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] items-start gap-x-7 gap-y-10">
+      <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] items-start gap-x-7 gap-y-10">
         {steps.map((s, i) => {
           const a = s.assets.find((x) => x.kind === "image");
           const portrait = isPortrait(a, mobileApp);

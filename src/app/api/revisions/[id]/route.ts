@@ -1,5 +1,5 @@
 import { col } from "@/lib/db";
-import { isFresh, slimFlows } from "@/lib/evolution";
+import { isFresh, linksOf, slimFlows } from "@/lib/evolution";
 import { handle, ok } from "@/lib/http";
 import type { Comment, Revision, ShareLink } from "@/lib/model";
 import { ownWork, revAccess } from "@/lib/revaccess";
@@ -36,6 +36,7 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
       screens: r.flows.reduce((n, f) => n + f.steps.length, 0),
       live: !!r.liveUrl,
       flows: slimFlows(r.flows),
+      links: linksOf(r),
     }));
   const latest = revs[0] ?? rev;
   const latestOpen = history.filter((c) => c.revisionIds.includes(latest.id));

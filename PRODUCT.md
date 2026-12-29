@@ -19,6 +19,8 @@ the CLI a concept is a `review`.)
 
 ## A concept, in three tabs
 
+- **Links**: while a feature is only an idea there are no screenshots. Each version then opens its design where it
+  lives (a Claude artifact, Figma…), from the list and from its card, and takes general comments. The Screens tab is hidden.
 - **Versions**: how the design got here, and where a concept with more than one version opens. First each version with
   its note, its verdict and what was said about it (and in which version it was fixed). Then every screen that was
   designed more than once, all its versions side by side, big, with the comments under their own.

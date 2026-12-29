@@ -111,17 +111,9 @@
 }
 
 /* Everything is sized in rem: the whole interface grows from here, more on bigger windows. */
-html {
-  font-size: 106.25%;
-}
-@media (min-width: 1280px) {
-  html {
-    font-size: 112.5%;
-  }
-}
 @media (min-width: 1800px) {
   html {
-    font-size: 125%;
+    font-size: 112.5%;
   }
 }
 

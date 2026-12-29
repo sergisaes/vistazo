@@ -412,7 +412,7 @@ export default function DiffView({
         </div>
         {text && <Text>{text}</Text>}
         {moved.length > 0 && (
-          <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-3 gap-y-4">
+          <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] gap-x-3 gap-y-4">
             {shown.map((p) => (
               <li key={p.key} className="min-w-0">
                 <button onClick={() => goTo(p.key)} className="group block w-full text-left" title={line(p) || undefined}>
@@ -518,7 +518,7 @@ const Seen = () => (
 
 /** Half of a before → now pair in the summary. */
 function Mini({ asset, portrait, faded }: { asset?: Asset; portrait: boolean; faded?: boolean }) {
-  const size = portrait ? "h-52 w-24" : "h-24 w-28";
+  const size = portrait ? "h-36 w-[4.2rem]" : "h-24 w-28";
   if (!asset) return <span aria-hidden className={`rounded-md border border-dashed border-field ${size}`} />;
   return (
     <Frame portrait={portrait} mini className={`shrink-0 ${faded ? "opacity-70" : ""}`}>
@@ -621,7 +621,7 @@ function Present({
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
         {p ? (
-          <div className="mx-auto max-w-[92rem]" key={p.key} data-screen={p.key}>
+          <div className="mx-auto max-w-[80rem]" key={p.key} data-screen={p.key}>
             {body(p)}
           </div>
         ) : (
@@ -755,12 +755,12 @@ function Empty({
 /** Image sized to its shape: phones by height (they fit the screen), windows by width. */
 const imgCls = (portrait: boolean) =>
   portrait
-    ? "min-h-[280px] min-w-[140px] block h-auto max-h-[max(600px,calc(100dvh-14rem))] w-auto max-w-full"
+    ? "min-h-[280px] min-w-[140px] block h-auto max-h-[max(480px,calc(100dvh-17rem))] w-auto max-w-full"
     : "block h-auto w-full";
 
 /** A phone takes its final size before the image arrives: nothing jumps while it loads. */
 const imgSize = (portrait: boolean, a: Asset): React.CSSProperties | undefined =>
-  portrait && a.width && a.height ? { width: `calc(max(600px, 100dvh - 14rem) * ${(a.width / a.height).toFixed(4)})`, aspectRatio: `${a.width} / ${a.height}` } : undefined;
+  portrait && a.width && a.height ? { width: `calc(max(480px, 100dvh - 17rem) * ${(a.width / a.height).toFixed(4)})`, aspectRatio: `${a.width} / ${a.height}` } : undefined;
 
 function Zones({ boxes, cls = "", ghost }: { boxes: Box[]; cls?: string; ghost?: boolean }) {
   return boxes.map((b, i) => (
@@ -840,7 +840,7 @@ function ScreenColumns({ cols, portrait }: { cols: Col[]; portrait: boolean }) {
                 {c.pins}
               </Frame>
             ) : (
-              <p className={`grid place-items-center border border-dashed border-field px-6 text-center text-sm text-muted ${portrait ? "aspect-[9/19] h-[max(600px,calc(100dvh-14rem))] max-w-full rounded-[22px] max-sm:h-80" : "min-h-48 w-full rounded-xl"}`}>{c.empty}</p>
+              <p className={`grid place-items-center border border-dashed border-field px-6 text-center text-sm text-muted ${portrait ? "aspect-[9/19] h-[max(480px,calc(100dvh-17rem))] max-w-full rounded-[22px] max-sm:h-80" : "min-h-48 w-full rounded-xl"}`}>{c.empty}</p>
             )}
           </figure>
         ))}

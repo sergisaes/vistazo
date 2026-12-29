@@ -56,14 +56,16 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
 
   vistazo publish  --title "…" [--summary "…" | --summary-file f.md] [--live-url URL]
                    [--config vistazo.config.json] [--capture | --shots dir]
-                   [--concept "Name" | --branch name | --review id] [--pr URL] [--test-data "…"]
+                   [--concept "Name" | --branch name | --review id] [--design URL]... [--pr URL] [--test-data "…"]
                    [--kit kit.json|labels.html|https://…]
                    [--qr URL [--qr-label "…"]] [--deeplink URL] [--download URL]
                    [--base-shots dir [--base-label develop]] [--meta key=value]...
       Publishes a version. It goes to the open review for the current git branch (or
       creates one); --review sends it to a specific review. --concept "Fast checkout" is
       for designs: each publish is the next version of that concept, with no branch and
-      no code needed (--pr only mentions one). --capture walks the flows
+      no code needed (--pr only mentions one). --design is where that version's design
+      opens (a Claude artifact, Figma…), as "https://…" or "Name | https://…": with it,
+      no screenshots are needed. --capture walks the flows
       first; --shots publishes an existing folder (by hand, simulator, Appium,
       Maestro…: <flow>__<step>.png; --assets is the same). --base-shots: the same
       screens on the base branch, so reviewers see before and after this PR.
@@ -125,6 +127,7 @@ const { values: o, positionals } = parseArgs({
     shots: { type: "string" },
     "base-shots": { type: "string" },
     concept: { type: "string" },
+    design: { type: "string", multiple: true },
     "base-label": { type: "string" },
     kit: { type: "string" },
     deeplink: { type: "string" },
@@ -311,7 +314,15 @@ async function main() {
       origin = "external";
     }
     const summary = o["summary-file"] ? await readFile(o["summary-file"], "utf8") : o.summary || "";
+    // Where the design is (a Claude artifact, Figma…): "https://…" or "Name | https://…".
+    const links = (o.design || []).map((l) => {
+      const [, name, url] = /^(?:(.*?)\s*\|\s*)?(https:\/\/\S+)$/.exec(l.trim()) || [];
+      if (!url) throw new Error(`--design needs an https:// link: ${l}`);
+      const host = new URL(url).host.replace(/^www\./, "");
+      return { kind: "web", label: name || (host === "claude.ai" ? "Artifact" : host === "figma.com" ? "Figma" : host), url };
+    });
     const previews = [
+      ...links,
       ...(cfg.open || []),
       ...(o.qr ? [{ kind: "qr", label: o["qr-label"] || "Open on your phone", url: o.qr }] : []),
       ...(o.deeplink ? [{ kind: "deeplink", label: "Deep link", url: o.deeplink }] : []),

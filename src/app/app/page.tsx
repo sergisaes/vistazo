@@ -51,7 +51,7 @@ export default function Home() {
   return (
     <>
       <TopBar />
-      <main className="mx-auto grid w-full max-w-[92rem] grid-cols-[minmax(0,1fr)] gap-10 px-4 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <main className="mx-auto grid w-full max-w-[80rem] grid-cols-[minmax(0,1fr)] gap-10 px-4 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         {err && <div className="lg:col-span-2"><ErrorNote>{err}</ErrorNote></div>}
         <section aria-labelledby="toca">
           <h1 id="toca" className="text-2xl font-semibold tracking-tight">

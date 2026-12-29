@@ -1,5 +1,5 @@
 "use client";
-import { ChatCircle, GearSix, GitBranch, GithubLogo, ImageBroken, Images, MagnifyingGlass, Plus, Pulse } from "@phosphor-icons/react";
+import { ArrowSquareOut, ChatCircle, GearSix, GitBranch, GithubLogo, ImageBroken, Images, MagnifyingGlass, Plus, Pulse } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -62,7 +62,7 @@ export default function AppPage() {
         <Crumb>{d?.project.name ?? "…"}</Crumb>
       </TopBar>
       <header className="border-b border-line bg-card">
-        <div className="mx-auto w-full max-w-[92rem] px-4 pt-7">
+        <div className="mx-auto w-full max-w-[80rem] px-4 pt-7">
           {!d ? (
             <div className="h-24 animate-pulse rounded-xl bg-sunken" />
           ) : (
@@ -71,7 +71,7 @@ export default function AppPage() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-3">
                     <AppMark name={d.project.name} />
-                    <h1 className="text-4xl font-semibold leading-tight tracking-tight">{d.project.name}</h1>
+                    <h1 className="text-2xl font-semibold leading-tight tracking-tight">{d.project.name}</h1>
                     {d.project.platform && <span className="chip border border-line text-muted">{PLATFORM[d.project.platform]}</span>}
                   </div>
                   <RepoLine d={d} />
@@ -110,7 +110,7 @@ export default function AppPage() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[92rem] px-4 py-6">
+      <main className="mx-auto w-full max-w-[80rem] px-4 py-6">
         {!d ? (
           <div className="h-40 animate-pulse rounded-xl bg-sunken" />
         ) : tab === "reviews" ? (
@@ -167,7 +167,7 @@ function Reviews({ d }: { d: Data }) {
   return (
     <section aria-label="Concepts">
       <div className="mb-6 flex flex-wrap items-center gap-3">
-      <div className="segmented text-base" role="group" aria-label="Show">
+      <div className="segmented" role="group" aria-label="Show">
         {(["open", "closed", ...(counts.waiting ? (["waiting"] as const) : [])] as const).map((k) => (
           <button key={k} onClick={() => setShow(k)} aria-pressed={show === k}>
             {k === "open" ? "Concepts" : k === "waiting" ? "PRs with no design yet" : "Closed"} <span className="tabular">{counts[k]}</span>
@@ -187,7 +187,7 @@ function Reviews({ d }: { d: Data }) {
           {list.length === 0 && (
             <li className="px-5 py-14 text-center text-base text-muted">
               {d.reviews.length === 0
-                ? "No concepts yet. Publish the first version from your agent (vistazo publish --concept) or with \"New concept\"."
+                ? "No concepts yet. Publish the first version from your agent (vistazo publish --concept --design) or with \"New concept\"."
                 : mine
                   ? "Nothing is waiting on you here right now."
                   : needle
@@ -216,7 +216,7 @@ function Reviews({ d }: { d: Data }) {
           ))}
         </ul>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-6">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] items-start gap-5">
           {list.map((r) => (
             <Concept key={r.id} r={r} mobileApp={d.project.platform === "mobile"} />
           ))}
@@ -233,35 +233,40 @@ function Concept({ r, mobileApp }: { r: ReviewSummary; mobileApp: boolean }) {
   const from = Math.max(1, r.version - 4);
   return (
     <li className="group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-card transition-colors hover:border-field" data-testid="concept">
-      <span className="flex h-80 items-start justify-center gap-4 overflow-hidden bg-neutral px-5 pt-6" aria-hidden>
+      {(r.thumbs.length > 0 || !r.links.length) && <span className={`flex justify-center gap-3 overflow-hidden bg-neutral px-4 ${r.thumbs.length ? "h-56 items-start pt-5" : "h-24 items-center"}`} aria-hidden>
         {r.thumbs.slice(0, portrait ? 3 : 1).map((t) => (
-          <span key={t.pathname} className={`overflow-hidden rounded-xl border-4 border-[#16171b] bg-white ${portrait ? "w-36 shrink" : "w-full"}`}>
+          <span key={t.pathname} className={`overflow-hidden rounded-xl border-[3px] border-[#16171b] bg-white ${portrait ? "w-24 shrink" : "w-full"}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={fileUrl(t.pathname)} alt="" loading="lazy" className="block h-auto w-full" />
           </span>
         ))}
-        {!r.thumbs.length && <ImageBroken size={40} className="mt-24 text-muted" />}
-      </span>
-      <div className="flex flex-1 flex-col p-5">
-        <Link href={`/r/${r.latestRevisionId}`} className="text-xl font-semibold leading-snug tracking-tight after:absolute after:inset-0 group-hover:text-accent-ink">
+        {!r.thumbs.length && <ImageBroken size={36} className="text-muted" />}
+      </span>}
+      <div className="flex flex-1 flex-col p-4">
+        <Link href={`/r/${r.latestRevisionId}`} className="text-base font-semibold leading-snug after:absolute after:inset-0 group-hover:text-accent-ink">
           {plainTitle(r)}
         </Link>
         <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label={plural(r.version, "version", "versions")}>
           {from > 1 && <span className="text-sm text-muted">+{from - 1}</span>}
           {Array.from({ length: r.version - from + 1 }, (_, i) => from + i).map((n) => (
-            <span key={n} className={`rounded-md px-2 py-0.5 text-base font-semibold tabular ${n === r.version ? "bg-accent text-on-accent" : "bg-neutral text-muted"}`}>
+            <span key={n} className={`rounded-md px-1.5 py-0.5 text-sm font-semibold tabular ${n === r.version ? "bg-accent text-on-accent" : "bg-neutral text-muted"}`}>
               v{n}
             </span>
           ))}
           <span className="ml-auto">
-            <StateLabel stage={r.stage} label={r.stageLabel} size="lg" />
+            <StateLabel stage={r.stage} label={r.stageLabel} />
           </span>
         </div>
-        <p className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-4 text-sm text-muted">
+        {r.links.length > 0 && (
+          <a href={r.links[0].url} target="_blank" rel="noopener noreferrer" className="btn relative z-10 mt-3 w-full" data-testid="open-design">
+            Open v{r.version} <ArrowSquareOut size={15} aria-hidden />
+          </a>
+        )}
+        <p className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-xs text-muted">
           <span>
             {r.author.name}, <Ago t={r.updatedAt} />
           </span>
-          <span className="tabular">{plural(r.screens, "screen", "screens")}</span>
+          {r.screens > 0 && <span className="tabular">{plural(r.screens, "screen", "screens")}</span>}
           {r.open > 0 && (
             <span className="inline-flex items-center gap-1 font-medium text-ink">
               <ChatCircle size={18} aria-hidden /> {plural(r.open, "open comment", "open comments")}

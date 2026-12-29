@@ -118,7 +118,7 @@ function ReviewPage({ id }: { id: string }) {
     return (
       <>
         <TopBar />
-        <div className="mx-auto grid max-w-[92rem] gap-4 px-4 py-8" aria-busy="true" aria-label="Loading review">
+        <div className="mx-auto grid max-w-[80rem] gap-4 px-4 py-8" aria-busy="true" aria-label="Loading review">
           <div className="h-10 w-2/3 animate-pulse rounded-lg bg-sunken" />
           <div className="h-6 w-1/3 animate-pulse rounded-lg bg-sunken" />
           <div className="mt-6 h-64 animate-pulse rounded-xl bg-sunken" />
@@ -131,8 +131,10 @@ function ReviewPage({ id }: { id: string }) {
   const hasShots = r.flows.some((f) => f.steps.some((x) => x.assets.length));
   const comparable = !!r.base?.flows.length || !!data.previous || (!hasShots && !r.liveUrl && !!rv.code);
   const startView: View = comparable ? "changes" : r.flows.length ? "screens" : "live";
+  // The design lives elsewhere (an artifact, Figma…): there are no screens to show here.
+  const linkOnly = !hasShots && !r.base?.flows.length && !rv.code && !!data.versions[0].links.length;
   // A design with rounds opens on how it got here; a first version, on what it changes.
-  const shown: Tab = tab.auto ? (data.versions.length > 1 && latest.id === r.id ? { ...tab, tab: "versions" } : comparable ? { ...tab, tab: "review", view: "changes" } : tab) : tab;
+  const shown: Tab = tab.auto ? ((data.versions.length > 1 && latest.id === r.id) || linkOnly ? { ...tab, tab: "versions" } : comparable ? { ...tab, tab: "review", view: "changes" } : tab) : tab;
   const isLatest = latest.id === r.id;
   const stageInput = { status: rv.status, version: latest.number, verdicts: latest.verdicts, openComments: latest.openComments, openHere: latest.openHere };
   const stage = stageOf(stageInput);
@@ -191,13 +193,13 @@ function ReviewPage({ id }: { id: string }) {
       </TopBar>
 
       <header className="border-b border-line bg-card">
-        <div className={`mx-auto w-full px-4 pt-4 max-w-[120rem]`}>
+        <div className={`mx-auto w-full px-4 pt-4 max-w-[100rem]`}>
           <div className="flex flex-col gap-4 md:flex-row md:items-start">
             <div className="min-w-0 flex-1">
-              <h1 className="text-2xl font-semibold leading-tight tracking-tight text-balance md:text-4xl">{plainTitle(rv)}</h1>
-              {rv.purpose?.trim() && <p className="mt-2 line-clamp-3 max-w-[90ch] text-lg leading-snug text-muted">{rv.purpose.trim()}</p>}
-              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-base text-muted">
-                <StateLabel stage={stage} label={label} size="lg" />
+              <h1 className="text-2xl font-semibold leading-tight tracking-tight text-balance">{plainTitle(rv)}</h1>
+              {rv.purpose?.trim() && <p className="mt-2 line-clamp-3 max-w-[90ch] text-base leading-snug text-muted">{rv.purpose.trim()}</p>}
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted">
+                <StateLabel stage={stage} label={label} />
                 <span className="inline-flex items-center gap-1.5">
                   <Avatar name={rv.author.name} size={18} />
                   <b className="font-medium text-ink">{rv.author.name}</b>
@@ -222,7 +224,7 @@ function ReviewPage({ id }: { id: string }) {
                   </button>
                 </>
               )}
-              {primary && !(canVerdict && (primary.testid === "finish" || ["review", "diff"].includes(step.primary?.action ?? ""))) && (
+              {primary && !((canVerdict || linkOnly) && (primary.testid === "finish" || ["review", "diff"].includes(step.primary?.action ?? ""))) && (
                 <button className="btn btn-primary min-h-10 px-4 text-base" onClick={primary.on} data-testid={primary.testid}>
                   {primary.label}
                 </button>
@@ -262,9 +264,9 @@ function ReviewPage({ id }: { id: string }) {
             <button role="tab" aria-selected={shown.tab === "versions"} onClick={() => navigate({ ...shown, tab: "versions" })} data-testid="tab-versions">
               <Stack size={20} aria-hidden /> Versions <span className="count">{data.versions.length}</span>
             </button>
-            <button role="tab" aria-selected={shown.tab === "review"} onClick={() => go("review", { view: startView })} data-testid="tab-revisar">
+            {!linkOnly && <button role="tab" aria-selected={shown.tab === "review"} onClick={() => go("review", { view: startView })} data-testid="tab-revisar">
               <Images size={20} aria-hidden /> Screens {screens > 0 && <span className="count">{screens}</span>}
-            </button>
+            </button>}
             <button role="tab" aria-selected={shown.tab === "overview"} onClick={() => navigate({ ...shown, tab: "overview" })}>
               <ChatsCircle size={20} aria-hidden /> Details {openCount > 0 && <span className="count">{openCount}</span>}
             </button>
@@ -273,15 +275,15 @@ function ReviewPage({ id }: { id: string }) {
       </header>
 
       {shown.tab === "review" && data.versions.length > 1 && (
-        <div className="mx-auto w-full max-w-[120rem] px-4 pt-5">
+        <div className="mx-auto w-full max-w-[100rem] px-4 pt-5">
           <VersionSwitch ctx={ctx} view={shown.view} />
-          {r.summary?.trim() && r.summary.trim() !== rv.purpose?.trim() && <p className="mt-3 max-w-[80ch] text-lg">{r.summary}</p>}
+          {r.summary?.trim() && r.summary.trim() !== rv.purpose?.trim() && <p className="mt-2 max-w-[80ch] text-base">{r.summary}</p>}
         </div>
       )}
       {shown.tab === "review" ? (
         <Workspace ctx={ctx} view={shown.view} setView={(v, flow) => navigate({ ...shown, view: v, flow: flow ?? null })} panel={shown.panel} flow={shown.flow} key={`${shown.panel}-${shown.flow}`} />
       ) : (
-        <main className={`mx-auto w-full px-4 pb-20 pt-8 ${shown.tab === "versions" ? "max-w-[120rem]" : "max-w-[92rem]"}`}>
+        <main className={`mx-auto w-full px-4 pb-20 pt-8 ${shown.tab === "versions" ? "max-w-[100rem]" : "max-w-[80rem]"}`}>
           {shown.tab === "overview" ? (
             <Overview
               ctx={ctx}

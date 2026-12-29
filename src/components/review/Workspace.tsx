@@ -152,7 +152,7 @@ export default function Workspace({
   );
 
   return (
-    <div className={`mx-auto grid w-full max-w-[120rem] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-10 pt-4 ${panel ? "xl:grid-cols-[minmax(0,1fr)_26rem]" : ""}`}>
+    <div className={`mx-auto grid w-full max-w-[100rem] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-10 pt-4 ${panel ? "xl:grid-cols-[minmax(0,1fr)_24rem]" : ""}`}>
       <div className="min-w-0">
         {view !== "changes" && (
           <div className="mb-5">

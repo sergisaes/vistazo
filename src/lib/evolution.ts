@@ -75,3 +75,23 @@ export function conceptTitle(title: string): string {
   const t = m[1].replace(/\s*\(#?[A-Z]*-?\d+\)\s*$/i, "").trim() || m[1];
   return t[0].toUpperCase() + t.slice(1);
 }
+
+export type DesignLink = { label: string; url: string };
+
+/** What a link opens, when nobody named it. */
+export function linkName(url: string): string {
+  try {
+    const u = new URL(url);
+    if (/(^|\.)claude\.ai$/.test(u.host)) return "Artifact";
+    if (/(^|\.)figma\.com$/.test(u.host)) return "Figma";
+    return u.host.replace(/^www\./, "");
+  } catch {
+    return "Link";
+  }
+}
+
+/** Where a version's design can be seen in the browser: artifacts, Figma, a live preview. */
+export const linksOf = (r: Pick<Revision, "liveUrl" | "previews">): DesignLink[] => [
+  ...(r.previews ?? []).filter((p) => p.kind === "web" && /^https?:\/\//i.test(p.url)).map((p) => ({ label: p.label || linkName(p.url), url: p.url })),
+  ...(r.liveUrl && /^https?:\/\//i.test(r.liveUrl) ? [{ label: "Live", url: r.liveUrl }] : []),
+];

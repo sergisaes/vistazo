@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Access } from "./auth";
 import { col, db } from "./db";
 import { latestVerdicts, stageLabel, stageOf, type Stage } from "./flow";
-import { isFresh } from "./evolution";
+import { isFresh, linksOf, type DesignLink } from "./evolution";
 import { bad, notFound } from "./http";
 import { baseFor, getBaseline, mergeIntoBaseline, targetOf } from "./baselines";
 import { distinct, pairs } from "./pairs";
@@ -423,6 +423,8 @@ export interface ReviewSummary {
   submittedBy: string[]; // ids of people who already finished their review of the latest version
   verdicts: { kind: Verdict["kind"]; name: string; authorKind: string }[];
   screens: number;
+  /** Where the latest design opens (an artifact, Figma…). */
+  links: DesignLink[];
   /** Screenshots of the latest version for a glance in lists: what changed first. */
   thumbs: { pathname: string; portrait?: boolean; status?: "changed" | "new" | "same" }[];
   /** What changed against the base, from the automatic diff. */
@@ -504,6 +506,7 @@ export async function summarizeReviews(projectId: string, projectChecklist?: num
         submittedBy: latestVerdicts(rev?.verdicts).map((v) => v.author.id ?? ""),
         verdicts: latestVerdicts(rev?.verdicts).map((v) => ({ kind: v.kind, name: v.author.name, authorKind: v.author.kind })),
         screens: rev ? rev.flows.reduce((n, f) => n + f.steps.length, 0) : 0,
+        links: rev ? linksOf(rev) : [],
         thumbs: thumbsOf(rev),
         ...(rev?.diff ? { diff: { label: rev.diff.label, ...changeCounts(rev) } } : {}),
         ...(r.target ? { target: r.target } : {}),

@@ -1,4 +1,4 @@
-import type { SlimFlow } from "@/lib/evolution";
+import type { DesignLink, SlimFlow } from "@/lib/evolution";
 import type { KindDef } from "@/lib/kit";
 import type { Anchor, Comment, Platform, Review, Revision, Verdict } from "@/lib/model";
 
@@ -32,6 +32,8 @@ export type ReviewData = {
     screens: number;
     live: boolean;
     flows: SlimFlow[];
+    /** Where its design opens: a Claude artifact, Figma… */
+    links: DesignLink[];
   }[];
   /** How it was before the first version. */
   before: { label: string; flows: SlimFlow[] } | null;
