@@ -17,6 +17,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { FieldValue } from "firebase-admin/firestore";
 import { after } from "next/server";
+import { isFresh } from "./evolution";
 import { col } from "./db";
 import { latestVerdicts, stageLabel, stageOf, type Stage } from "./flow";
 import type { Author, Comment, GithubSync, HookEvent, Integrations, Project, Review, Revision, Webhook } from "./model";
@@ -56,7 +57,7 @@ export async function reviewState(reviewId: string): Promise<ReviewState | null>
     version: review.versionCount,
     verdicts: revision.verdicts ?? [],
     openComments: open.length,
-    openHere: open.filter((c) => c.originRevisionId === revision.id).length,
+    openHere: open.filter((c) => isFresh(c, revision)).length,
   };
   const stage = stageOf(input);
   return {

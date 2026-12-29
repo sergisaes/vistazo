@@ -69,7 +69,7 @@ export function QrDialog({ target, onClose }: { target: QrTarget | null; onClose
       {target && (
         <div className="grid justify-items-center gap-4 pb-2 text-center">
           <QrImage value={target.code} size={260} label={`QR code for ${target.title}`} />
-          <p className="max-w-full break-all font-mono text-[15px]">{target.secret ? "••••••••" : target.code}</p>
+          <p className="max-w-full break-all font-mono text-base">{target.secret ? "••••••••" : target.code}</p>
           {target.note && <p className="max-w-[48ch] whitespace-pre-wrap text-sm text-muted">{target.note}</p>}
           <div className="flex flex-wrap justify-center gap-2">
             <CopyButton text={target.code} className="btn" label="Copy" />
@@ -225,7 +225,7 @@ function LabelChip({
         aria-label={`Show QR for ${k.name} ${l.secret ? "" : l.code}`}
       >
         <KindIcon icon={k.icon} size={15} />
-        <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">{l.secret ? "••••••••" : l.code}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-sm text-ink">{l.secret ? "••••••••" : l.code}</span>
       </button>
     );
   return (
@@ -242,16 +242,16 @@ function LabelChip({
           <KindIcon icon={k.icon} size={lead ? 22 : 18} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] font-semibold text-ink">
+          <span className="block text-sm font-semibold text-ink">
             {l.name || k.name}
             {l.detail && <span className="font-normal text-muted"> · {l.detail}</span>}
           </span>
-          <span className="block truncate font-mono text-[13px] text-ink">{l.secret ? "••••••••" : l.code}</span>
+          <span className="block truncate font-mono text-sm text-ink">{l.secret ? "••••••••" : l.code}</span>
         </span>
         <QrCode size={16} className="mt-0.5 shrink-0 text-muted" aria-hidden />
       </button>
       {!!l.products?.length && (
-        <ul className="border-t border-line px-2 py-1.5 text-[13px]">
+        <ul className="border-t border-line px-2 py-1.5 text-sm">
           {l.products.map((p, i) => (
             <li key={i}>
               <button

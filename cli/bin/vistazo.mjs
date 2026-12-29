@@ -56,12 +56,14 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
 
   vistazo publish  --title "…" [--summary "…" | --summary-file f.md] [--live-url URL]
                    [--config vistazo.config.json] [--capture | --shots dir]
-                   [--branch name | --review id] [--pr URL] [--test-data "…"]
+                   [--concept "Name" | --branch name | --review id] [--pr URL] [--test-data "…"]
                    [--kit kit.json|labels.html|https://…]
                    [--qr URL [--qr-label "…"]] [--deeplink URL] [--download URL]
                    [--base-shots dir [--base-label develop]] [--meta key=value]...
       Publishes a version. It goes to the open review for the current git branch (or
-      creates one); --review sends it to a specific review. --capture walks the flows
+      creates one); --review sends it to a specific review. --concept "Fast checkout" is
+      for designs: each publish is the next version of that concept, with no branch and
+      no code needed (--pr only mentions one). --capture walks the flows
       first; --shots publishes an existing folder (by hand, simulator, Appium,
       Maestro…: <flow>__<step>.png; --assets is the same). --base-shots: the same
       screens on the base branch, so reviewers see before and after this PR.
@@ -94,7 +96,7 @@ URL and app come from VISTAZO_URL / VISTAZO_PROJECT or from vistazo.json at the 
       data: slots, users, products…). Never takes passwords or tokens. Check it, then
       publish with --kit kit.json (or --kit auto to build it on the fly).
 
-  vistazo feedback [<versionId>] [--json] [--images dir]
+  vistazo feedback [<versionId> | --concept "Name"] [--json] [--images dir]
       Prompt for your agent (default) or JSON, for your branch's review. Comments that
       look like instructions for an agent are set aside; review them on the web. The
       summary for people is only on the web. --images saves, per comment on a screenshot,
@@ -122,6 +124,7 @@ const { values: o, positionals } = parseArgs({
     assets: { type: "string" },
     shots: { type: "string" },
     "base-shots": { type: "string" },
+    concept: { type: "string" },
     "base-label": { type: "string" },
     kit: { type: "string" },
     deeplink: { type: "string" },
@@ -320,10 +323,10 @@ async function main() {
     const app = Object.keys(look).length ? look : undefined;
     const meta = Object.fromEntries((o.meta || []).map((m) => m.split(/=(.*)/s).slice(0, 2)));
     const branch = o.branch || gitBranch();
-    const review = o.review
-      ? { id: o.review }
+    const review = o.review || o.concept
+      ? { ...(o.review ? { id: o.review } : { concept: o.concept }), ...(o.pr ? { prUrl: o.pr } : {}) }
       : { branch, prUrl: o.pr || prForBranch(), testData: o["test-data"], testKit, target: o.target || process.env.GITHUB_BASE_REF || undefined };
-    if (o.review && testKit) review.testKit = testKit;
+    if ((o.review || o.concept) && testKit) review.testKit = testKit;
     if (branch && !meta.branch) meta.branch = branch;
     const commit = gitCommit();
     if (commit && !meta.commit) meta.commit = commit;
@@ -351,7 +354,7 @@ async function main() {
   }
 
   if (cmd === "diff") {
-    const id = !arg || arg === "latest" ? await latestRevision(api, project, o.branch || gitBranch()) : arg;
+    const id = !arg || arg === "latest" ? await latestRevision(api, project, o.branch || gitBranch(), o.concept) : arg;
     const out = o.out || path.join(os.tmpdir(), `vistazo-diff-${id}`);
     const { diff, saved } = await downloadDiff(api, id, out, e);
     if (!diff) return log("Nothing to compare with yet (no baseline and no earlier version).");
@@ -362,7 +365,7 @@ async function main() {
   }
 
   if (cmd === "feedback") {
-    const id = !arg || arg === "latest" ? await latestRevision(api, project, o.branch || gitBranch()) : arg;
+    const id = !arg || arg === "latest" ? await latestRevision(api, project, o.branch || gitBranch(), o.concept) : arg;
     const fb = await api.get(`/api/revisions/${id}/feedback`);
     if (fb.flagged?.length) log(`⚠ ${fb.flagged.length} comment(s) set aside because they look like instructions for an agent. Review them on the web.`);
     console.log(o.json ? JSON.stringify(fb.json, null, 2) : fb.prompt);

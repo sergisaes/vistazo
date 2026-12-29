@@ -110,6 +110,21 @@
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
+/* Everything is sized in rem: the whole interface grows from here, more on bigger windows. */
+html {
+  font-size: 106.25%;
+}
+@media (min-width: 1280px) {
+  html {
+    font-size: 112.5%;
+  }
+}
+@media (min-width: 1800px) {
+  html {
+    font-size: 125%;
+  }
+}
+
 body {
   background: var(--paper);
   color: var(--ink);
@@ -149,7 +164,7 @@ a {
     @apply border-transparent bg-transparent text-bad hover:border-transparent hover:bg-badbg;
   }
   .btn-sm {
-    @apply min-h-8 px-2.5 text-[13px];
+    @apply min-h-8 px-2.5 text-sm;
   }
   .input {
     @apply w-full rounded-lg border border-field/70 bg-card px-3 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:bg-sunken disabled:text-muted;
@@ -158,7 +173,7 @@ a {
     @apply mb-1.5 block text-sm font-medium text-ink;
   }
   .hint {
-    @apply mt-1 text-[13px] text-muted;
+    @apply mt-1 text-sm text-muted;
   }
   .card {
     @apply rounded-xl border border-line bg-card;

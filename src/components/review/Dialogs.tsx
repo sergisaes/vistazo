@@ -328,7 +328,7 @@ function EditForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
                         ))}
                       </select>
                       <input className="input" value={l.name} onChange={up("name")} placeholder="Name (optional)" aria-label={`Name ${i + 1}`} />
-                      <input className="input font-mono text-[13px]" value={l.code} onChange={up("code")} placeholder="Value or code" aria-label={`Code ${i + 1}`} />
+                      <input className="input font-mono text-sm" value={l.code} onChange={up("code")} placeholder="Value or code" aria-label={`Code ${i + 1}`} />
                       <button type="button" className="btn btn-danger" onClick={() => setLabels(labels.filter((_, j) => j !== i))}>
                         Remove
                       </button>
@@ -358,7 +358,7 @@ function EditForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
           <label className="label" htmlFor="e-data">
             Test notes
           </label>
-          <textarea id="e-data" className="input font-mono text-[13px]" rows={2} value={f.testData} onChange={set("testData")} placeholder="Anything that does not fit in the kit: setup steps, warnings…" />
+          <textarea id="e-data" className="input font-mono text-sm" rows={2} value={f.testData} onChange={set("testData")} placeholder="Anything that does not fit in the kit: setup steps, warnings…" />
           <p className="hint">Test data only. Never real passwords or real data.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -366,7 +366,7 @@ function EditForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
             <label className="label" htmlFor="e-branch">
               Branch
             </label>
-            <input id="e-branch" className="input font-mono text-[13px]" value={f.branch} onChange={set("branch")} placeholder="feature/checkout" />
+            <input id="e-branch" className="input font-mono text-sm" value={f.branch} onChange={set("branch")} placeholder="feature/checkout" />
           </div>
           <div>
             <label className="label" htmlFor="e-pr">

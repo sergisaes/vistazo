@@ -62,7 +62,7 @@ export default function Overview({
   const first = versions.find((v) => v.number === 1);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_296px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6">
         <p className="rounded-xl border border-line bg-card px-4 py-3 text-sm lg:hidden">
           <span className="block text-xs font-semibold text-muted">Next step</span>
@@ -88,7 +88,7 @@ export default function Overview({
             {r.flows.length > 0 && <Glance ctx={ctx} go={go} />}
             <Clamp>{rv.purpose?.trim() || <span className="text-muted">No description.</span>}</Clamp>
             {r.summary?.trim() && r.summary.trim() !== rv.purpose?.trim() && (
-              <p className="mt-4 flex max-w-[72ch] items-baseline gap-2 text-[15px] leading-relaxed">
+              <p className="mt-4 flex max-w-[72ch] items-baseline gap-2 text-base leading-relaxed">
                 <span className="chip shrink-0 bg-accent-soft font-mono text-ink">v{r.number}</span>
                 <span className="whitespace-pre-wrap">{r.summary}</span>
               </p>
@@ -132,7 +132,7 @@ export default function Overview({
                         </span>
                       </p>
                       <p className="mt-0.5 truncate">{e.v.title}</p>
-                      <a href={`/r/${e.v.id}?review=changes`} className="mt-1 inline-block text-[13px] font-medium text-accent-ink hover:underline">
+                      <a href={`/r/${e.v.id}?review=changes`} className="mt-1 inline-block text-sm font-medium text-accent-ink hover:underline">
                         See what changed
                       </a>
                     </div>
@@ -193,7 +193,7 @@ export default function Overview({
 
       <aside className="grid content-start gap-0 text-sm lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
         <Side title="Next step" className="hidden lg:block">
-          <p className="mb-3 text-[13px] leading-snug text-ink" data-testid="next-step">
+          <p className="mb-3 text-sm leading-snug text-ink" data-testid="next-step">
             {step.text}
           </p>
           <CircuitList stage={stage} version={latest.number} />
@@ -254,13 +254,13 @@ export default function Overview({
               )
             }
           >
-            <p className="text-[13px] text-muted">{ctx.data.shared ? "Someone else can review it." : "Nobody else can see it yet."}</p>
+            <p className="text-sm text-muted">{ctx.data.shared ? "Someone else can review it." : "Nobody else can see it yet."}</p>
           </Side>
         )}
 
         {p.context?.trim() && (
           <Side title="About the app">
-            <details className="text-[13px]">
+            <details className="text-sm">
               <summary className="cursor-pointer text-muted">Permanent context</summary>
               <p className="mt-2 whitespace-pre-wrap">{p.context}</p>
             </details>
@@ -309,7 +309,7 @@ function Clamp({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const long = typeof children === "string" && children.length > 280;
   return (
-    <div className="max-w-[72ch] text-[15px] leading-relaxed">
+    <div className="max-w-[72ch] text-base leading-relaxed">
       <div className={`whitespace-pre-wrap ${long && !open ? "line-clamp-3" : ""}`}>{children}</div>
       {long && (
         <button className="mt-1 text-sm font-medium text-accent-ink hover:underline" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -329,7 +329,7 @@ function Side({ title, action, children, className = "" }: { title: string; acti
     <section className={`border-b border-line py-4 first:pt-0 last:border-0 ${className}`}>
       <h3 className="side-title">
         {title}
-        {action && <span className="text-[13px]">{action}</span>}
+        {action && <span className="text-sm">{action}</span>}
       </h3>
       {children}
     </section>
@@ -343,7 +343,7 @@ function Reviewers({ ctx }: { ctx: Ctx }) {
   const others = [...new Map(comments.filter((c) => c.author.name !== review.author.name).map((c) => [`${c.author.kind}:${c.author.name}`, c.author])).entries()]
     .filter(([k]) => !seen.has(k))
     .map(([, a]) => a);
-  if (!vs.length && !others.length) return <p className="text-[13px] text-muted">Nobody has reviewed v{latest.number} yet.</p>;
+  if (!vs.length && !others.length) return <p className="text-sm text-muted">Nobody has reviewed v{latest.number} yet.</p>;
   return (
     <ul className="grid gap-2">
       {vs.map((v, i) => {
@@ -373,11 +373,11 @@ function KitSummary({ ctx }: { ctx: Ctx }) {
   const rv = ctx.data.review;
   const n = kitSize(rv.testKit);
   const notes = rv.testData?.trim();
-  if (!n && !notes) return <p className="text-[13px] text-muted">No test data.</p>;
+  if (!n && !notes) return <p className="text-sm text-muted">No test data.</p>;
   return (
     <div className="grid gap-2">
       {n > 0 && (
-        <p className="text-[13px]">
+        <p className="text-sm">
           {n} {n === 1 ? "label" : "labels"}
           {rv.testKit!.pages.length > 1 ? ` on ${rv.testKit!.pages.length} pages` : ""}: users, codes and whatever else you need, each with its QR.
         </p>
@@ -456,13 +456,13 @@ const CHECK = {
 function GithubLine({ g }: { g: NonNullable<ReviewData["review"]["github"]> }) {
   if (g.error)
     return (
-      <p className="mt-1.5 text-[13px] text-bad" title={g.error}>
+      <p className="mt-1.5 text-sm text-bad" title={g.error}>
         GitHub could not be updated. <span className="text-muted">{g.error}</span>
       </p>
     );
   const c = g.state ? CHECK[g.state] : null;
   return (
-    <p className="mt-1.5 text-[13px] text-muted">
+    <p className="mt-1.5 text-sm text-muted">
       {c && <span className={`font-medium ${c.c}`}>{c.t}</span>}
       {c && " · "}
       {g.commentId ? "PR comment up to date" : g.prNumber ? "On the PR" : "No PR found for this branch yet"}

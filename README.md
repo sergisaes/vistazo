@@ -15,7 +15,7 @@ as instructions.
 
 | | |
 |---|---|
-| **Reviews like a PR** | Overview (the conversation), Review (screenshots, live or on mobile, changes) and Versions (like commits). |
+| **Concepts, version by version** | Every round of a design side by side, screen by screen, with the comments of each one and the version that fixed them. No code needed: a PR is only a mention. |
 | **Anchored comments** | On a point of a screenshot, of the live site or of a moment in a video. They stay open in the next version. |
 | **Automatic visual diff** | Nobody uploads "before" screenshots. Vistazo keeps a **baseline** per branch (develop, main…): the latest screenshot of each screen, fed by CI (`vistazo baseline`), by base shots sent with a PR and by approved reviews when they close. Every new version is compared **on the server** with the branch it merges into (or with the previous version): numbered zones, a phone's status bar ignored, and one PNG per changed screen (before \| after, changes marked) for the agent to attach to the PR. Rows of pixels are aligned like lines in `git diff`, so content that only moved is not marked. Side by side, zones, slider, overlay and a **Scanner**. |
 | **Draw on top** | Reviewers circle, box or point with an arrow on any screenshot. The drawing goes with the comment, and the agent gets the screenshot with it painted on (`vistazo feedback --images`, or as images through MCP), plus a plain-words description. |
@@ -60,13 +60,12 @@ in `DESIGN.md`.
    review); with `review.id` it goes to a specific review.
 2. **Share**: people with an account (owner, editor, reviewer) or a guest link that **only opens that review**,
    revocable and with an expiry date.
-3. **Review**. Each review has three tabs, like a PR:
-   - **Overview** (the conversation): description, what to test with its progress, and everything that happened in
-     order (versions, comment threads, verdicts). On the side: next step, reviewers, how to open the app, test kit.
-   - **Review** (the main one): screenshots per screen, the app live (web) or **on mobile** (Expo/Metro QR, EAS
-     Update, deep link, download), or the changes since the previous version. On the side: comments, **test kit** and
-     checks.
-   - **Versions** (the commits): v1, v2… with who published it, what it brings, metadata and verdicts.
+3. **Review**. Each concept (a `review` in the API) has three tabs:
+   - **Versions**: v1, v2… with their note, verdict and comments, and every screen in all its versions side by side.
+     `vistazo publish --concept "Fast checkout" --shots dir` adds the next one; no branch or PR needed.
+   - **Screens**: one version in full: what changes, before, now, the app live (web) or **on mobile** (Expo/Metro QR,
+     EAS Update, deep link, download). On the side: comments, **test kit** and checks.
+   - **Details**: description, what to test with its progress, and everything that happened in order.
    **Finish review**: Approve, Request changes or Comment only (guests can only send comments; authors cannot approve
    their own review).
 4. **Feedback for your agent**: a prompt with comments isolated as data (web, `vistazo feedback`, MCP tool

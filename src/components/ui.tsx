@@ -1,6 +1,7 @@
 "use client";
 import { Check, CheckCircle, Circle, Copy, DotsThree, GitPullRequest, X, XCircle } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { conceptTitle } from "@/lib/evolution";
 import { CIRCUIT, circuitStep, stageTone, type Stage } from "@/lib/flow";
 
 const TONE = {
@@ -138,7 +139,7 @@ export const prNumber = (url?: string) => (url ? /\/pull\/(\d+)|\/merge_requests
 /** The number already goes beside the title: "#12 Fix the cart" is "Fix the cart". */
 export const plainTitle = (r: { title: string; prUrl?: string }) => {
   const n = prNumber(r.prUrl);
-  return n && r.title.startsWith(`#${n} `) ? r.title.slice(n.length + 2) : r.title;
+  return conceptTitle(n && r.title.startsWith(`#${n} `) ? r.title.slice(n.length + 2) : r.title);
 };
 
 export function PrLink({ url }: { url: string }) {

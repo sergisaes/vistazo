@@ -24,7 +24,7 @@ export default function TopBar({ children }: { children?: React.ReactNode }) {
   }, []);
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur supports-[backdrop-filter]:bg-paper/80">
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-3 px-4">
+      <div className="mx-auto flex h-14 max-w-[120rem] items-center gap-3 px-4">
         <Logo href={me?.user ? "/app" : "/"} />
         <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm text-muted">
           {children}

@@ -97,7 +97,7 @@ export default function Workspace({
     ],
     [
       "screens",
-      before ? "Now" : "Screens",
+      r.id !== ctx.data.latest.id ? `v${r.number}` : before ? "Now" : "Screens",
       <Images key="i" size={16} aria-hidden />,
       r.flows.length > 0,
     ],
@@ -152,7 +152,7 @@ export default function Workspace({
   );
 
   return (
-    <div className={`mx-auto grid w-full max-w-[1600px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-10 pt-4 ${panel ? "xl:grid-cols-[minmax(0,1fr)_380px]" : ""}`}>
+    <div className={`mx-auto grid w-full max-w-[120rem] grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-10 pt-4 ${panel ? "xl:grid-cols-[minmax(0,1fr)_26rem]" : ""}`}>
       <div className="min-w-0">
         {view !== "changes" && (
           <div className="mb-5">
@@ -257,7 +257,7 @@ function KitPanel({ ctx }: { ctx: Ctx }) {
       {notes && (
         <div>
           <h3 className="mb-1.5 text-sm font-semibold">Test notes</h3>
-          <pre className="whitespace-pre-wrap break-words rounded-lg bg-sunken p-3 font-mono text-[13px] leading-relaxed">
+          <pre className="whitespace-pre-wrap break-words rounded-lg bg-sunken p-3 font-mono text-sm leading-relaxed">
             {notes}
           </pre>
         </div>

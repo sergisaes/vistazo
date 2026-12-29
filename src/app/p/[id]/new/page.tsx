@@ -194,7 +194,7 @@ export default function Publish() {
                 <label className="label" htmlFor="td">
                   Test notes {opt}
                 </label>
-                <textarea id="td" className="input font-mono text-[13px]" rows={2} value={testData} onChange={(e) => setTestData(e.target.value)} placeholder="Test user, test card…" />
+                <textarea id="td" className="input font-mono text-sm" rows={2} value={testData} onChange={(e) => setTestData(e.target.value)} placeholder="Test user, test card…" />
                 <p className="hint">Test data only. Never real passwords or real data.</p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -202,7 +202,7 @@ export default function Publish() {
                   <label className="label" htmlFor="br">
                     Branch {opt}
                   </label>
-                  <input id="br" className="input font-mono text-[13px]" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="feature/checkout" />
+                  <input id="br" className="input font-mono text-sm" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="feature/checkout" />
                 </div>
                 <div>
                   <label className="label" htmlFor="pr">

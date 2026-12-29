@@ -132,7 +132,7 @@ export function NoShots({ ctx }: { ctx: Ctx }) {
       <h2 className="text-lg font-semibold">No screenshots yet</h2>
       {list.length > 0 && (
         <>
-          <p className="mt-1 text-[15px] text-muted">
+          <p className="mt-1 text-base text-muted">
             The code {edited.length ? "edits" : "reaches"} {list.length === 1 ? "this screen" : `these ${list.length} screens`}.
           </p>
           <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-4">
@@ -147,7 +147,7 @@ export function NoShots({ ctx }: { ctx: Ctx }) {
         </>
       )}
       {ctx.data.me.can.publish && (
-        <pre className="mt-5 overflow-x-auto rounded-lg bg-sunken p-3 font-mono text-[13px] leading-relaxed">
+        <pre className="mt-5 overflow-x-auto rounded-lg bg-sunken p-3 font-mono text-sm leading-relaxed">
           {`vistazo shot --before "${list[0]?.name ?? "Cart"}"   # on the old version\nvistazo shot "${list[0]?.name ?? "Cart"}"            # on this one\nvistazo pr ${ctx.data.review.pr?.number ?? ""}`}
         </pre>
       )}

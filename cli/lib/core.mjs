@@ -445,8 +445,13 @@ export async function publish(api, project, { title, summary, liveUrl, previews,
  * Version to read feedback from: the latest one of the current branch's review;
  * otherwise, the one of the app's most recent open review.
  */
-export async function latestRevision(api, project, branch = gitBranch()) {
+export async function latestRevision(api, project, branch = gitBranch(), concept) {
   const { reviews } = await api.get(`/api/projects/${project}/reviews`);
+  if (concept) {
+    const c = reviews.filter((x) => x.title.trim().toLowerCase() === concept.trim().toLowerCase()).sort((x, y) => (x.status === y.status ? y.updatedAt - x.updatedAt : x.status === "open" ? -1 : 1))[0];
+    if (!c) throw new Error(`No concept called "${concept}"`);
+    return c.latestRevisionId;
+  }
   const r = reviews.find((x) => x.branch === branch && x.status === "open") ?? reviews.find((x) => x.status === "open") ?? reviews[0];
   if (!r) throw new Error("The app has no reviews");
   return r.latestRevisionId;

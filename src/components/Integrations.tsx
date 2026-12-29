@@ -69,7 +69,7 @@ export default function Integrations({ pid }: { pid: string }) {
       {g ? (
         <div className="mt-2 grid gap-3">
           <p className="text-sm">
-            Connected to <code className="font-mono text-[13px]">{g.repo}</code> with the token <code className="font-mono text-[13px]">{g.tokenHint}</code>
+            Connected to <code className="font-mono text-sm">{g.repo}</code> with the token <code className="font-mono text-sm">{g.tokenHint}</code>
             <span className="text-muted">
               {" "}
               by {g.connectedBy}, {fmtDate(g.connectedAt)}
@@ -81,14 +81,14 @@ export default function Integrations({ pid }: { pid: string }) {
               <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" checked={g.prComment} disabled={busy} onChange={(e) => act({ action: "github.update", prComment: e.target.checked, statusCheck: g.statusCheck })} />
               <span>
                 One comment on the pull request, kept up to date
-                <span className="block text-[13px] text-muted">State, version, open comments and links. Never the text of comments or screenshots.</span>
+                <span className="block text-sm text-muted">State, version, open comments and links. Never the text of comments or screenshots.</span>
               </span>
             </label>
             <label className="inline-flex items-start gap-2">
               <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" checked={g.statusCheck} disabled={busy} onChange={(e) => act({ action: "github.update", prComment: g.prComment, statusCheck: e.target.checked })} />
               <span>
-                The <code className="font-mono text-[13px]">vistazo/review</code> check
-                <span className="block text-[13px] text-muted">Pending until approved, failing when changes are requested. Make it required in the branch rules and nothing merges without a visual approval.</span>
+                The <code className="font-mono text-sm">vistazo/review</code> check
+                <span className="block text-sm text-muted">Pending until approved, failing when changes are requested. Make it required in the branch rules and nothing merges without a visual approval.</span>
               </span>
             </label>
           </fieldset>
@@ -114,8 +114,8 @@ export default function Integrations({ pid }: { pid: string }) {
             <b className="font-medium text-ink">Commit statuses: read and write</b>. Reviews find their PR by the PR link or by their branch.
           </p>
           <div className="grid gap-2 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
-            <input name="repo" required placeholder="owner/repo" aria-label="Repository" className="input font-mono text-[13px]" />
-            <input name="token" required type="password" autoComplete="off" placeholder="github_pat_…" aria-label="GitHub token" className="input font-mono text-[13px]" />
+            <input name="repo" required placeholder="owner/repo" aria-label="Repository" className="input font-mono text-sm" />
+            <input name="token" required type="password" autoComplete="off" placeholder="github_pat_…" aria-label="GitHub token" className="input font-mono text-sm" />
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             <label className="inline-flex items-center gap-2">
@@ -152,9 +152,9 @@ export default function Integrations({ pid }: { pid: string }) {
           <li key={h.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <span className="min-w-0 flex-1">
               <span className="font-medium">{FORMAT[h.format]}</span> <span className="text-muted">{h.host}</span>
-              <span className="block text-[13px] text-muted">{EVENTS.filter(([k]) => h.events.includes(k)).map(([, l]) => l).join(", ")}</span>
+              <span className="block text-sm text-muted">{EVENTS.filter(([k]) => h.events.includes(k)).map(([, l]) => l).join(", ")}</span>
               {h.last && (
-                <span className={`mt-0.5 inline-flex items-center gap-1 text-[13px] ${h.last.ok ? "text-ok" : "text-bad"}`}>
+                <span className={`mt-0.5 inline-flex items-center gap-1 text-sm ${h.last.ok ? "text-ok" : "text-bad"}`}>
                   {h.last.ok ? <CheckCircle size={14} aria-hidden /> : <WarningCircle size={14} aria-hidden />}
                   {h.last.ok ? "Delivered" : (h.last.error ?? "Failed")}, {fmtDate(h.last.at)}
                 </span>

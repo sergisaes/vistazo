@@ -78,7 +78,7 @@ export default function Walk({
         {text && <p className="basis-full text-sm text-muted">{text}</p>}
       </header>
       {!steps.length && <Empty>{side === "before" ? "This could not be done before." : "This flow is gone."}</Empty>}
-      <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))] items-start gap-x-7 gap-y-10">
+      <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] items-start gap-x-7 gap-y-10">
         {steps.map((s, i) => {
           const a = s.assets.find((x) => x.kind === "image");
           const portrait = isPortrait(a, mobileApp);
@@ -89,7 +89,7 @@ export default function Walk({
             <li key={s.key} data-screen={key} className={`min-w-0 scroll-mt-36 ${a && !portrait ? "sm:col-span-2" : ""}`}>
               <div className="mb-2 flex min-h-7 items-center gap-2">
                 <span className="text-sm tabular-nums text-muted">{i + 1}</span>
-                <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{s.title}</h3>
+                <h3 className="min-w-0 flex-1 text-base font-semibold leading-snug">{s.title}</h3>
                 {st && (
                   <button className={`chip shrink-0 hover:underline ${st[1]}`} onClick={() => onOpen(key)} title="See before and after">
                     {st[0]}

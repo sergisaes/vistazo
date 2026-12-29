@@ -8,7 +8,7 @@ import type { Ctx } from "./types";
 
 const where = (c: Comment, ctx: Ctx) => {
   const a = c.anchor;
-  const flow = "flowKey" in a ? [...ctx.data.revision.flows, ...(ctx.data.revision.base?.flows ?? []), ...(ctx.data.previous?.flows ?? [])].find((f) => f.key === a.flowKey && f.steps.some((s) => s.key === a.stepKey)) : undefined;
+  const flow = "flowKey" in a ? ([...ctx.data.revision.flows, ...(ctx.data.revision.base?.flows ?? []), ...(ctx.data.previous?.flows ?? []), ...ctx.data.versions.flatMap((v) => v.flows), ...(ctx.data.before?.flows ?? [])] as { key: string; title: string; steps: { key: string; title: string }[] }[]).find((f) => f.key === a.flowKey && f.steps.some((s) => s.key === a.stepKey)) : undefined;
   const step = flow && "stepKey" in a ? flow.steps.find((s) => s.key === a.stepKey) : undefined;
   if (a.type === "live") {
     let p = a.url;
@@ -154,7 +154,7 @@ function General({ ctx }: { ctx: Ctx }) {
 
 export const whereOf = where;
 
-export function Item({ c, ctx, bare, inline }: { c: Comment; ctx: Ctx; bare?: boolean; /** Under its screenshot: the side list has the anchor and does the scrolling. */ inline?: boolean }) {
+export function Item({ c, ctx, bare, inline, placed }: { c: Comment; ctx: Ctx; bare?: boolean; /** Already under the version it is about: no need to say which. */ placed?: boolean; /** Under its screenshot: the side list has the anchor and does the scrolling. */ inline?: boolean }) {
   const ref = useRef<HTMLLIElement>(null);
   const [reply, setReply] = useState("");
   const [url, setUrl] = useState("");
@@ -211,12 +211,12 @@ export function Item({ c, ctx, bare, inline }: { c: Comment; ctx: Ctx; bare?: bo
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-xs text-muted">
               {c.kind && <span className={`chip ${KIND[c.kind].cls}`}>{KIND[c.kind].label}</span>}
-              <span className="min-w-0 truncate">{inline ? (c.anchor.type === "asset" && c.anchor.before ? "On the before" : "") : where(c, ctx)}</span>
+              <span className="min-w-0 truncate">{placed ? "" : inline ? (c.anchor.type === "asset" && c.anchor.before ? "On the before" : "") : where(c, ctx)}</span>
             </span>
             <span className={`mt-1 block whitespace-pre-wrap break-words ${state === "done" ? "text-muted line-through decoration-muted/40" : ""}`}>{c.body}</span>
             <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
               {c.author.name} {ROLE(c.author.kind)} <span>{fmtDate(c.createdAt)}</span>
-              {carried && state === "todo" && <span className="chip bg-warnbg text-warn">open since v{c.originRevisionNumber}</span>}
+              {carried && !placed && state === "todo" && <span className="chip bg-warnbg text-warn">open since v{c.originRevisionNumber}</span>}
               {state === "fixed" && (
                 <span className="chip bg-okbg text-ok">
                   fixed{c.fix?.revisionNumber ? ` in v${c.fix.revisionNumber}` : ""}, by {c.fix?.by.name}

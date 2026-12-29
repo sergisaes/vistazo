@@ -1,31 +1,37 @@
 # Vistazo: product
 
-The visual pull request for your app. For people who build with agents (vibe coding) and for people who review what
+Designs, version by version, for your app. For people who build with agents (vibe coding) and for people who review what
 they see (design, product, clients).
 
 ## Model
 
-**App → Review → Version**, like repository → pull request → commits.
+**App → Concept → Version**. A concept is a feature being designed; it does not need code. (In the API, the data and
+the CLI a concept is a `review`.)
 
 - **App**: a project (site or app). It holds what is permanent: what the app is, its critical flows, who has an
   account, guest links and agent keys. All of that lives in "Settings", in the background.
-- **Review**: a change or feature with its purpose. Title, what changes, what to test, test data, branch and,
-  optionally, a link to the PR (with the GitHub integration, Vistazo keeps a comment and a check on it). Comments belong to the review.
+- **Concept**: a feature with its purpose. Title, what changes, what to test, test data and, if there is code, a mention
+  of the PR (with the GitHub integration, Vistazo keeps a comment and a check on it). Never the other way round: branch,
+  files and lines stay in Details. Comments belong to the concept and to the version they were made on.
 - **Version**: each round after fixing things from the feedback (v1, v2…). Screenshots per step, live link, check
   results and verdicts. Open comments carry over on their own to the next version of the same review; the diff compares
   with the previous version of the same review.
 
-## A review, in three tabs
+## A concept, in three tabs
 
-- **Overview**: what changes, what to test and the whole conversation in order. A single comment box, at the end.
-- **Review**: the main one, and where a link opens. On the side, comments, test kit and checks.
+- **Versions**: how the design got here, and where a concept with more than one version opens. First each version with
+  its note, its verdict and what was said about it (and in which version it was fixed). Then every screen that was
+  designed more than once, all its versions side by side, big, with the comments under their own.
+- **Screens**: one version in full, with a switch to the others. A first version opens here. On the side, comments, test kit and checks.
   - **Changes**: first what changes, in words; then every screen before and now, one below the other, with a "Viewed"
     tick per screen. Unchanged screens stay folded, and a screen shared by several flows shows once.
   - **Before** and **Now**: the whole function as it was and as it is, every screen in order.
   - **Live** or **On mobile**: the app itself, when the version has a link or a QR.
   - To comment you click the spot, on any screenshot, also on the old one: no forms in sight. The agent is told when a
     comment is about how it was.
-- **Versions**: each round, with who published it and what each reviewer said.
+- **Details**: what to test and the whole conversation in order. A single comment box, at the end.
+
+A comment on an older version stays under it and also counts on the latest: whoever makes the next one gets it.
 
 The **test kit** is the data needed to test (users, codes, products…), each with its own QR, one at a time. It is
 agnostic: each app defines its data types, and it accepts the QR label page format.

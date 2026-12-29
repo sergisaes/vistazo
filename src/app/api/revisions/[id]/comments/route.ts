@@ -53,7 +53,7 @@ function whereOf(rev: Revision, an: Anchor) {
 
 export const POST = handle(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
-  const { rev, a } = await revAccess(req, id);
+  const { rev, a, review } = await revAccess(req, id);
   need(a, "comment");
   const b = schema.parse(await req.json());
   const an = b.anchor as Anchor;
@@ -79,7 +79,8 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     reviewId: rev.reviewId,
     originRevisionId: rev.id,
     originRevisionNumber: rev.number,
-    revisionIds: [rev.id],
+    // On an older design it is still for whoever makes the next one: it counts on the latest too.
+    revisionIds: [...new Set([rev.id, review.latestRevisionId])],
     anchor: an,
     body: clean(b.body),
     author: a.author,

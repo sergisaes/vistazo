@@ -79,7 +79,7 @@ export default function FeedbackPanel({ open, revisionId, onClose }: { open: boo
         </div>
         <div className="ml-auto">{fb && <CopyButton text={text} className="btn btn-primary" label={tab === "prompt" ? "Copy prompt" : "Copy"} />}</div>
       </div>
-      {tab === "summary" && <p className="mt-2 text-[13px] text-muted">For a PR or Slack. Do not paste it to an agent: it does not isolate comments. That is what the prompt is for.</p>}
+      {tab === "summary" && <p className="mt-2 text-sm text-muted">For a PR or Slack. Do not paste it to an agent: it does not isolate comments. That is what the prompt is for.</p>}
       <textarea
         data-testid="feedback-text"
         readOnly

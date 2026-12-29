@@ -42,8 +42,9 @@ The `StateLabel` badge, always the same: Pending review (neutral), With comments
 
 ## Type and spacing
 
-Geist and Geist Mono (only for code, branches and test data). Scale: 12 / 13 / 14 / 15 / 16 / 20 / 28. Two weights:
-regular and semibold. Spacing in multiples of 4.
+Geist Mono only for code, branches and test data. Everything is sized in rem and grows with the window (17px base on
+phones, 18px from 1280, 20px from 1800): never fix text or screenshots in px. Titles of a concept `text-4xl`, version
+numbers `text-3xl`, body `text-base`; `text-xs` only for metadata. Two weights: regular and semibold. Spacing in multiples of 4.
 
 ## Shape
 

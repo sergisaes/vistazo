@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Access } from "./auth";
 import { col, db } from "./db";
 import { latestVerdicts, stageLabel, stageOf, type Stage } from "./flow";
+import { isFresh } from "./evolution";
 import { bad, notFound } from "./http";
 import { baseFor, getBaseline, mergeIntoBaseline, targetOf } from "./baselines";
 import { distinct, pairs } from "./pairs";
@@ -126,6 +127,8 @@ export const publishSchema = z.object({
       id: z.string().max(40).optional(),
       branch: z.string().trim().max(200).optional(),
       title: z.string().trim().max(160).optional(),
+      // The name of a design: its next round goes to the open one with that name, or starts it.
+      concept: z.string().trim().min(1).max(160).optional(),
       purpose: z.string().max(20000).optional(),
       testData: z.string().max(4000).optional(),
       testPlan: checklistIn.optional(),
@@ -276,6 +279,16 @@ export async function publishRevision(a: Access, input: PublishInput) {
       const s = await tx.get(col.reviews().where("projectId", "==", projectId).where("branch", "==", ri.branch));
       rv = s.docs.map((d) => d.data() as Review).filter((r) => r.status === "open").sort((x, y) => y.updatedAt - x.updatedAt)[0] ?? null;
     }
+    // A concept: rounds of the same design, with or without code behind them.
+    if (!rv && !ri.id && (ri.concept || ri.prUrl)) {
+      const s = await tx.get(col.reviews().where("projectId", "==", projectId).where("status", "==", "open"));
+      const same = (t?: string) => t?.trim().toLowerCase();
+      rv =
+        s.docs
+          .map((d) => d.data() as Review)
+          .filter((r) => (ri.concept ? same(r.title) === same(ri.concept) : !r.branch && r.prUrl === ri.prUrl))
+          .sort((x, y) => y.updatedAt - x.updatedAt)[0] ?? null;
+    }
     const isNew = !rv;
     const version = (rv?.versionCount ?? 0) + 1;
     const rev: Revision = {
@@ -304,8 +317,9 @@ export async function publishRevision(a: Access, input: PublishInput) {
         id: rev.reviewId,
         projectId,
         number: (p.reviewCount ?? 0) + 1,
-        title: ri.title || input.title,
-        purpose: ri.purpose ?? input.summary,
+        title: ri.concept || ri.title || input.title,
+        // The first note of a concept is about its v1, not about the whole.
+        purpose: ri.purpose ?? (ri.concept ? "" : input.summary),
         testPlan: withIds(ri.testPlan ?? []),
         testData: ri.testData ?? "",
         ...(ri.testKit ? { testKit: ri.testKit } : {}),
@@ -325,6 +339,7 @@ export async function publishRevision(a: Access, input: PublishInput) {
     } else {
       const upd: Partial<Review> = { versionCount: version, latestRevisionId: id, updatedAt: now, status: "open" };
       if (ri.prUrl) upd.prUrl = ri.prUrl;
+      if (ri.branch && !rv!.branch) upd.branch = ri.branch;
       if (ri.testData !== undefined) upd.testData = ri.testData;
       if (ri.testKit) upd.testKit = ri.testKit;
       if (ri.purpose !== undefined) upd.purpose = ri.purpose;
@@ -464,7 +479,7 @@ export async function summarizeReviews(projectId: string, projectChecklist?: num
         version: r.versionCount,
         verdicts: rev?.verdicts ?? [],
         openComments: here.length,
-        openHere: here.filter((c) => c.originRevisionId === rev?.id).length,
+        openHere: here.filter((c) => rev && isFresh(c, rev)).length,
       };
       const stage = stageOf(input);
       return {

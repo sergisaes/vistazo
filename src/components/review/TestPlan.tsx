@@ -35,7 +35,7 @@ export function TestPlan({ ctx, compact, go, thumbs = true }: { ctx: Ctx; compac
   return (
     <div>
       <div className="mb-2 flex items-center gap-3">
-        <p className="text-[13px] text-muted tabular" aria-live="polite">
+        <p className="text-sm text-muted tabular" aria-live="polite">
           {done}/{total} · v{r.number}
         </p>
         <span className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-neutral" aria-hidden>
@@ -128,7 +128,7 @@ export function TestData({ ctx, onEdit }: { ctx: Ctx; onEdit?: () => void }) {
     );
   return (
     <div className="rounded-lg bg-sunken p-3">
-      <pre className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed">{t}</pre>
+      <pre className="whitespace-pre-wrap break-words font-mono text-sm leading-relaxed">{t}</pre>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="text-xs text-muted">Test data only, never real data.</span>
         <CopyButton text={t} />

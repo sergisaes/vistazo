@@ -1,3 +1,4 @@
+import type { SlimFlow } from "@/lib/evolution";
 import type { KindDef } from "@/lib/kit";
 import type { Anchor, Comment, Platform, Review, Revision, Verdict } from "@/lib/model";
 
@@ -30,8 +31,14 @@ export type ReviewData = {
     meta: Record<string, string>;
     screens: number;
     live: boolean;
+    flows: SlimFlow[];
   }[];
+  /** How it was before the first version. */
+  before: { label: string; flows: SlimFlow[] } | null;
+  /** In force on this version. */
   comments: Comment[];
+  /** Every comment of the concept, on any version, oldest first. */
+  history: Comment[];
   shared: boolean;
   project: { id: string; name: string; context: string; checklist: Check[]; platform: Platform | null; kinds: KindDef[] };
   me: Me;
@@ -40,7 +47,8 @@ export type ReviewData = {
 export type Ctx = {
   data: ReviewData;
   numberOf: (c: Comment) => number;
-  addComment: (anchor: Anchor, body: string) => Promise<void>;
+  /** On this version, or on another one of the same concept. */
+  addComment: (anchor: Anchor, body: string, revisionId?: string) => Promise<void>;
   focus: string | null;
   setFocus: (id: string | null) => void;
   reload: () => Promise<void>;

@@ -1,13 +1,12 @@
 "use client";
-import { ArrowRight, ArrowSquareOut, ChatsCircle, Check, GitBranch, GithubLogo, LockSimple, LockSimpleOpen, MagnifyingGlass, PencilSimple, Plus, Robot, ShareNetwork, Stack } from "@phosphor-icons/react";
-import Link from "next/link";
+import { ChatsCircle, Check, GithubLogo, Images, LockSimple, LockSimpleOpen, PencilSimple, Plus, Robot, ShareNetwork, Stack } from "@phosphor-icons/react";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import TopBar, { Crumb } from "@/components/TopBar";
 import { EditDialog, FinishDialog, ShareDialog } from "@/components/review/Dialogs";
 import FeedbackPanel from "@/components/review/FeedbackPanel";
 import Overview, { type Go } from "@/components/review/Overview";
-import Versions from "@/components/review/Versions";
+import Versions, { VersionSwitch } from "@/components/review/Versions";
 import type { Ctx, ReviewData } from "@/components/review/types";
 import Workspace, { type Panel, type View } from "@/components/review/Workspace";
 import { Avatar, ErrorNote, MoreMenu, StateLabel, plainTitle, prNumber } from "@/components/ui";
@@ -36,19 +35,18 @@ function readTab(): Tab {
       flow: q.get("flow") ?? q.get("flujo"),
     };
   if (q.has("versions") || q.has("versiones")) return { ...base, tab: "versions", auto: false };
+  if (q.has("overview")) return { ...base, auto: false };
   return base;
 }
 
 
-const Branch = ({ name }: { name: string }) => (
-  <span className="inline-flex min-w-0 items-center gap-1 rounded-md bg-sunken px-1.5 py-0.5 font-mono text-xs text-ink">
-    <GitBranch size={13} className="shrink-0" aria-hidden />
-    <span className="truncate">{name}</span>
-  </span>
-);
-
-export default function ReviewPage() {
+/** Each version is its own page: its view comes from the link, not from the version before. */
+export default function Page() {
   const { id } = useParams<{ id: string }>();
+  return <ReviewPage key={id} id={id} />;
+}
+
+function ReviewPage({ id }: { id: string }) {
   const router = useRouter();
   const [data, setData] = useState<ReviewData | null>(null);
   const [err, setErr] = useState("");
@@ -78,19 +76,20 @@ export default function ReviewPage() {
 
   const navigate = useCallback((t: Tab) => {
     const u = new URL(location.href);
-    for (const k of ["review", "versions", "panel", "flow", "revisar", "versiones", "flujo"]) u.searchParams.delete(k);
+    for (const k of ["review", "versions", "overview", "panel", "flow", "revisar", "versiones", "flujo"]) u.searchParams.delete(k);
     if (t.tab === "review") {
       u.searchParams.set("review", t.view);
       if (t.panel) u.searchParams.set("panel", t.panel);
       if (t.flow) u.searchParams.set("flow", t.flow);
     }
     if (t.tab === "versions") u.searchParams.set("versions", "");
-    history.pushState(null, "", u.toString().replace("versions=", "versions"));
+    if (t.tab === "overview") u.searchParams.set("overview", "");
+    history.pushState(null, "", u.toString().replace(/(versions|overview)=/, "$1"));
     setTab({ ...t, auto: false });
     window.scrollTo({ top: 0 });
   }, []);
 
-  const order = useMemo(() => new Map(data?.comments.map((c, i) => [c.id, i + 1])), [data]);
+  const order = useMemo(() => new Map(data?.history.map((c, i) => [c.id, i + 1])), [data]);
   const ctx: Ctx | null = data
     ? {
         data,
@@ -98,8 +97,8 @@ export default function ReviewPage() {
         setFocus,
         reload: load,
         numberOf: (c: Comment) => order.get(c.id) ?? 0,
-        addComment: async (anchor: Anchor, body: string) => {
-          const r = await api<{ comment: Comment }>(`/api/revisions/${id}/comments`, { method: "POST", json: { anchor, body } });
+        addComment: async (anchor: Anchor, body: string, on = id) => {
+          const r = await api<{ comment: Comment }>(`/api/revisions/${on}/comments`, { method: "POST", json: { anchor, body } });
           await load();
           setFocus(r.comment.id);
         },
@@ -119,7 +118,7 @@ export default function ReviewPage() {
     return (
       <>
         <TopBar />
-        <div className="mx-auto grid max-w-[1280px] gap-4 px-4 py-8" aria-busy="true" aria-label="Loading review">
+        <div className="mx-auto grid max-w-[92rem] gap-4 px-4 py-8" aria-busy="true" aria-label="Loading review">
           <div className="h-10 w-2/3 animate-pulse rounded-lg bg-sunken" />
           <div className="h-6 w-1/3 animate-pulse rounded-lg bg-sunken" />
           <div className="mt-6 h-64 animate-pulse rounded-xl bg-sunken" />
@@ -132,7 +131,8 @@ export default function ReviewPage() {
   const hasShots = r.flows.some((f) => f.steps.some((x) => x.assets.length));
   const comparable = !!r.base?.flows.length || !!data.previous || (!hasShots && !r.liveUrl && !!rv.code);
   const startView: View = comparable ? "changes" : r.flows.length ? "screens" : "live";
-  const shown: Tab = tab.auto && comparable ? { ...tab, tab: "review", view: "changes" } : tab;
+  // A design with rounds opens on how it got here; a first version, on what it changes.
+  const shown: Tab = tab.auto ? (data.versions.length > 1 && latest.id === r.id ? { ...tab, tab: "versions" } : comparable ? { ...tab, tab: "review", view: "changes" } : tab) : tab;
   const isLatest = latest.id === r.id;
   const stageInput = { status: rv.status, version: latest.number, verdicts: latest.verdicts, openComments: latest.openComments, openHere: latest.openHere };
   const stage = stageOf(stageInput);
@@ -187,57 +187,31 @@ export default function ReviewPage() {
     <>
       <TopBar>
         {me.kind === "user" ? <Crumb href={`/p/${p.id}`}>{p.name}</Crumb> : <Crumb>{p.name}</Crumb>}
-        <Crumb>#{prNumber(rv.prUrl) ?? rv.number}</Crumb>
+        <Crumb>{plainTitle(rv)}</Crumb>
       </TopBar>
 
       <header className="border-b border-line bg-card">
-        <div className={`mx-auto w-full px-4 pt-4 ${shown.tab === "review" ? "max-w-[1600px]" : "max-w-[1280px]"}`}>
-          {!isLatest && (
-            <p className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-warnbg px-3 py-2 text-sm text-warn">
-              You’re looking at v{r.number}. The latest is v{latest.number}.
-              <Link href={`/r/${latest.id}`} className="font-medium underline">
-                Go to v{latest.number}
-              </Link>
-            </p>
-          )}
+        <div className={`mx-auto w-full px-4 pt-4 max-w-[120rem]`}>
           <div className="flex flex-col gap-4 md:flex-row md:items-start">
             <div className="min-w-0 flex-1">
-              <h1 className="text-xl font-semibold leading-tight tracking-tight text-balance md:text-2xl">
-                {plainTitle(rv)} <span className="font-normal text-muted tabular">#{prNumber(rv.prUrl) ?? rv.number}</span>
-              </h1>
-              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted">
-                <StateLabel stage={stage} label={label} />
+              <h1 className="text-2xl font-semibold leading-tight tracking-tight text-balance md:text-4xl">{plainTitle(rv)}</h1>
+              {rv.purpose?.trim() && <p className="mt-2 line-clamp-3 max-w-[90ch] text-lg leading-snug text-muted">{rv.purpose.trim()}</p>}
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-base text-muted">
+                <StateLabel stage={stage} label={label} size="lg" />
                 <span className="inline-flex items-center gap-1.5">
                   <Avatar name={rv.author.name} size={18} />
                   <b className="font-medium text-ink">{rv.author.name}</b>
-                  <span className="chip bg-accent-soft font-mono text-ink">v{latest.number}</span>
                 </span>
-                {rv.branch && (
-                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-                    <Branch name={rv.branch} />
-                    {(pr?.base ?? rv.target) && (
-                      <>
-                        <ArrowRight size={13} aria-label="into" />
-                        <Branch name={(pr?.base ?? rv.target)!} />
-                      </>
-                    )}
-                  </span>
-                )}
-                {pr && (
-                  <a href={`${rv.prUrl}/files`} target="_blank" rel="noopener noreferrer" className="tabular hover:text-ink" title="Code on GitHub">
-                    {pr.files} {pr.files === 1 ? "file" : "files"} <span className="text-ok">+{pr.additions.toLocaleString("en")}</span> <span className="text-bad">−{pr.deletions.toLocaleString("en")}</span>
+                {rv.prUrl && (
+                  <a href={rv.prUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-ink hover:underline" data-testid="open-pr">
+                    <GithubLogo size={16} aria-hidden /> {prNumber(rv.prUrl) ? `PR #${prNumber(rv.prUrl)}` : "Pull request"}
+                    {pr && (pr.state !== "open" || pr.draft) && `, ${pr.state === "open" ? "draft" : pr.state}`}
                   </a>
                 )}
-                {pr && (pr.state !== "open" || pr.draft) && <span className={`chip ${pr.state === "merged" ? "bg-[#fbefff] text-[#8250df] dark:bg-[#271b34] dark:text-[#ab7df8]" : pr.state === "closed" ? "bg-badbg text-bad" : "bg-neutral text-muted"}`}>PR {pr.state === "open" ? "draft" : pr.state}</span>}
                 {behind && <span className="chip bg-warnbg text-warn" title="The pull request has commits these screenshots do not show">New commits since these screenshots</span>}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {rv.prUrl && (
-                <a className="btn min-h-10" href={rv.prUrl} target="_blank" rel="noopener noreferrer" data-testid="open-pr">
-                  <GithubLogo size={16} aria-hidden /> {prNumber(rv.prUrl) ? `PR #${prNumber(rv.prUrl)}` : "Pull request"} <ArrowSquareOut size={13} aria-hidden className="text-muted" />
-                </a>
-              )}
               {canVerdict && (
                 <>
                   <button className="btn min-h-10" onClick={() => setDialog("changes")} data-testid="request-changes">
@@ -248,8 +222,8 @@ export default function ReviewPage() {
                   </button>
                 </>
               )}
-              {primary && !(canVerdict && primary.testid === "finish") && (
-                <button className="btn btn-primary min-h-10 px-4 text-[15px]" onClick={primary.on} data-testid={primary.testid}>
+              {primary && !(canVerdict && (primary.testid === "finish" || ["review", "diff"].includes(step.primary?.action ?? ""))) && (
+                <button className="btn btn-primary min-h-10 px-4 text-base" onClick={primary.on} data-testid={primary.testid}>
                   {primary.label}
                 </button>
               )}
@@ -267,11 +241,11 @@ export default function ReviewPage() {
                 items={[
                   team && step.primary?.action !== "share" && { label: "Share with guests", icon: <ShareNetwork size={16} aria-hidden />, on: () => setDialog("share") },
                   team && { label: "Publish new version", icon: <Plus size={16} aria-hidden />, on: () => act("publish") },
-                  team && { label: "Edit review and test kit", icon: <PencilSimple size={16} aria-hidden />, on: () => setDialog("edit") },
-                  team && rv.status === "open" && step.primary?.action !== "close" && { label: "Close review", icon: <LockSimple size={16} aria-hidden />, on: () => act("close") },
+                  team && { label: "Edit and test kit", icon: <PencilSimple size={16} aria-hidden />, on: () => setDialog("edit") },
+                  team && rv.status === "open" && step.primary?.action !== "close" && { label: "Close", icon: <LockSimple size={16} aria-hidden />, on: () => act("close") },
                   team &&
                     rv.status === "closed" && {
-                      label: "Reopen review",
+                      label: "Reopen",
                       icon: <LockSimpleOpen size={16} aria-hidden />,
                       on: async () => (await api(`/api/reviews/${rv.id}`, { method: "PATCH", json: { status: "open" } }), load()),
                     },
@@ -285,23 +259,29 @@ export default function ReviewPage() {
             </div>
           )}
           <nav className="tabs mt-3" role="tablist" aria-label="Review sections">
-            <button role="tab" aria-selected={shown.tab === "overview"} onClick={() => navigate({ ...shown, tab: "overview" })}>
-              <ChatsCircle size={17} aria-hidden /> Overview {openCount > 0 && <span className="count">{openCount}</span>}
+            <button role="tab" aria-selected={shown.tab === "versions"} onClick={() => navigate({ ...shown, tab: "versions" })} data-testid="tab-versions">
+              <Stack size={20} aria-hidden /> Versions <span className="count">{data.versions.length}</span>
             </button>
             <button role="tab" aria-selected={shown.tab === "review"} onClick={() => go("review", { view: startView })} data-testid="tab-revisar">
-              <MagnifyingGlass size={17} aria-hidden /> Review {screens > 0 && <span className="count">{screens}</span>}
+              <Images size={20} aria-hidden /> Screens {screens > 0 && <span className="count">{screens}</span>}
             </button>
-            <button role="tab" aria-selected={shown.tab === "versions"} onClick={() => navigate({ ...shown, tab: "versions" })}>
-              <Stack size={17} aria-hidden /> Versions <span className="count">{data.versions.length}</span>
+            <button role="tab" aria-selected={shown.tab === "overview"} onClick={() => navigate({ ...shown, tab: "overview" })}>
+              <ChatsCircle size={20} aria-hidden /> Details {openCount > 0 && <span className="count">{openCount}</span>}
             </button>
           </nav>
         </div>
       </header>
 
+      {shown.tab === "review" && data.versions.length > 1 && (
+        <div className="mx-auto w-full max-w-[120rem] px-4 pt-5">
+          <VersionSwitch ctx={ctx} view={shown.view} />
+          {r.summary?.trim() && r.summary.trim() !== rv.purpose?.trim() && <p className="mt-3 max-w-[80ch] text-lg">{r.summary}</p>}
+        </div>
+      )}
       {shown.tab === "review" ? (
         <Workspace ctx={ctx} view={shown.view} setView={(v, flow) => navigate({ ...shown, view: v, flow: flow ?? null })} panel={shown.panel} flow={shown.flow} key={`${shown.panel}-${shown.flow}`} />
       ) : (
-        <main className="mx-auto w-full max-w-[1280px] px-4 pb-16 pt-6">
+        <main className={`mx-auto w-full px-4 pb-20 pt-8 ${shown.tab === "versions" ? "max-w-[120rem]" : "max-w-[92rem]"}`}>
           {shown.tab === "overview" ? (
             <Overview
               ctx={ctx}
@@ -313,7 +293,7 @@ export default function ReviewPage() {
               onFinish={canFinish ? () => setDialog("finish") : undefined}
             />
           ) : (
-            <Versions ctx={ctx} />
+            <Versions ctx={ctx} stage={stage} stageLabel={label} onSee={() => go("review", { view: startView })} />
           )}
         </main>
       )}

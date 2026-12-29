@@ -48,7 +48,7 @@ export default function Pins({ ctx, asset, flowKey, stepKey, zones = [], zoneCls
           className={`absolute rounded-md border-2 border-accent bg-accent/10 transition-colors ${can ? "hover:bg-accent/25" : ""} ${zoneCls}`}
           style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, "--at": b.y } as React.CSSProperties}
         >
-          <span aria-hidden className="absolute bottom-full left-[-2px] mb-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-accent px-1 text-[11px] font-bold text-on-accent">
+          <span aria-hidden className="absolute bottom-full left-[-2px] mb-0.5 flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-accent px-1 text-xs font-bold text-on-accent">
             {i + 1}
           </span>
         </span>

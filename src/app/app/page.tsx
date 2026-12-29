@@ -51,7 +51,7 @@ export default function Home() {
   return (
     <>
       <TopBar />
-      <main className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-10 px-4 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <main className="mx-auto grid w-full max-w-[92rem] grid-cols-[minmax(0,1fr)] gap-10 px-4 py-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         {err && <div className="lg:col-span-2"><ErrorNote>{err}</ErrorNote></div>}
         <section aria-labelledby="toca">
           <h1 id="toca" className="text-2xl font-semibold tracking-tight">
@@ -81,7 +81,7 @@ export default function Home() {
                       <span className="text-muted tabular">#{prNumber(r.prUrl) ?? r.number}</span> {plainTitle(r)}
                     </p>
                     {r.diff && (r.diff.changed || r.diff.added || r.diff.removed) ? (
-                      <p className="mt-1 flex items-center gap-3 text-[13px] text-muted tabular" title={`Compared with ${r.diff.label}`}>
+                      <p className="mt-1 flex items-center gap-3 text-sm text-muted tabular" title={`Compared with ${r.diff.label}`}>
                         {([[r.diff.changed, "bg-accent", "changed"], [r.diff.added, "bg-ok", "new"], [r.diff.removed, "bg-bad", "removed"]] as const).map(([n, c, l]) =>
                           n ? (
                             <span key={l} className="inline-flex items-center gap-1" aria-label={`${n} ${l}`}>
@@ -171,7 +171,7 @@ export default function Home() {
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{p.name}</span>
-                    <span className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
+                    <span className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
                       {p.repo && (
                         <span className="inline-flex min-w-0 items-center gap-1 font-mono text-xs">
                           <GithubLogo size={13} aria-hidden />

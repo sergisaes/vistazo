@@ -1,15 +1,15 @@
 "use client";
-import { ChatCircle, CheckCircle, GearSix, GitBranch, GithubLogo, GitPullRequest, ImageBroken, ListChecks, LockSimple, MagnifyingGlass, Plus, Pulse, XCircle } from "@phosphor-icons/react";
+import { ChatCircle, GearSix, GitBranch, GithubLogo, ImageBroken, Images, MagnifyingGlass, Plus, Pulse } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import TopBar, { Crumb } from "@/components/TopBar";
-import { Ago, AppMark, Avatar, CopyButton, ErrorNote, PrLink, StateLabel, plainTitle, plural, prNumber } from "@/components/ui";
+import { Ago, AppMark, Avatar, CopyButton, ErrorNote, PrLink, StateLabel, plainTitle, plural } from "@/components/ui";
 import { KindIcon } from "@/components/review/Kit";
-import { Thumb } from "@/components/review/Shot";
 import Integrations from "@/components/Integrations";
 import { DEFAULT_KINDS, KIND_COLORS, KIND_ICONS, type KindDef } from "@/lib/kit";
-import { api, fmtDate } from "@/lib/client";
+import { api, fileUrl, fmtDate } from "@/lib/client";
+import { conceptTitle } from "@/lib/evolution";
 import type { ReviewSummary } from "@/lib/revisions";
 
 type Check = { id?: string; title: string; description?: string; flowKey?: string };
@@ -55,9 +55,6 @@ export default function AppPage() {
     );
 
   const open = d?.reviews.filter((r) => r.status === "open" && !r.waiting).length ?? 0;
-  const waiting = d?.reviews.filter((r) => r.status === "open" && !r.waiting && r.stage === "pending").length ?? 0;
-  const approved = d?.reviews.filter((r) => r.stage === "approved").length ?? 0;
-  const changes = d?.reviews.filter((r) => r.stage === "changes" || r.stage === "feedback").length ?? 0;
 
   return (
     <>
@@ -65,7 +62,7 @@ export default function AppPage() {
         <Crumb>{d?.project.name ?? "…"}</Crumb>
       </TopBar>
       <header className="border-b border-line bg-card">
-        <div className="mx-auto w-full max-w-[1120px] px-4 pt-7">
+        <div className="mx-auto w-full max-w-[92rem] px-4 pt-7">
           {!d ? (
             <div className="h-24 animate-pulse rounded-xl bg-sunken" />
           ) : (
@@ -74,30 +71,24 @@ export default function AppPage() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-3">
                     <AppMark name={d.project.name} />
-                    <h1 className="text-[28px] font-semibold leading-tight tracking-tight">{d.project.name}</h1>
+                    <h1 className="text-4xl font-semibold leading-tight tracking-tight">{d.project.name}</h1>
                     {d.project.platform && <span className="chip border border-line text-muted">{PLATFORM[d.project.platform]}</span>}
                   </div>
                   <RepoLine d={d} />
-                  {d.project.context && <p className="mt-2 line-clamp-2 max-w-[72ch] text-[15px] text-muted">{d.project.context}</p>}
+                  {d.project.context && <p className="mt-2 line-clamp-2 max-w-[72ch] text-base text-muted">{d.project.context}</p>}
                 </div>
                 {d.me.can.publish && (
                   <Link href={`/p/${id}/new`} className="btn btn-primary min-h-10">
-                    <Plus size={16} weight="bold" aria-hidden /> New review
+                    <Plus size={16} weight="bold" aria-hidden /> New concept
                   </Link>
                 )}
               </div>
-              <dl className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                <Stat n={open} label="open" />
-                <Stat n={waiting} label="not reviewed" />
-                <Stat n={changes} label="need changes" tone="text-warn" />
-                <Stat n={approved} label="approved" tone="text-ok" />
-              </dl>
             </>
           )}
           <nav className="tabs mt-4" role="tablist" aria-label="App sections">
             {(
               [
-                ["reviews", "Reviews", <GitPullRequest key="r" size={17} aria-hidden />, open],
+                ["reviews", "Concepts", <Images key="r" size={17} aria-hidden />, open],
                 ["activity", "Activity", <Pulse key="a" size={17} aria-hidden />, null],
                 ["settings", "Settings", <GearSix key="s" size={17} aria-hidden />, null],
               ] as const
@@ -119,7 +110,7 @@ export default function AppPage() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[1120px] px-4 py-6">
+      <main className="mx-auto w-full max-w-[92rem] px-4 py-6">
         {!d ? (
           <div className="h-40 animate-pulse rounded-xl bg-sunken" />
         ) : tab === "reviews" ? (
@@ -143,7 +134,7 @@ function RepoLine({ d }: { d: Data }) {
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
       {p.repo && (
-        <a href={`https://github.com/${p.repo}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-mono text-[13px] hover:text-ink">
+        <a href={`https://github.com/${p.repo}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-mono text-sm hover:text-ink">
           <GithubLogo size={15} aria-hidden />
           {p.repo}
         </a>
@@ -151,26 +142,13 @@ function RepoLine({ d }: { d: Data }) {
       {base && (
         <span className="inline-flex items-center gap-1.5" title={`Every PR is compared with ${base.branch} on its own`}>
           <GitBranch size={15} aria-hidden />
-          <span className="font-mono text-[13px] text-ink">{base.branch}</span>
+          <span className="font-mono text-sm text-ink">{base.branch}</span>
           <span className="tabular">· {plural(base.screens, "screen", "screens")}</span>
         </span>
       )}
     </p>
   );
 }
-
-function Stat({ n, label, tone = "text-ink" }: { n: number; label: string; tone?: string }) {
-  return (
-    <div className="flex items-baseline gap-1.5">
-      <dt className="sr-only">{label}</dt>
-      <dd className={`text-lg font-semibold tabular ${n ? tone : "text-muted"}`}>{n}</dd>
-      <span className="text-muted">{label}</span>
-    </div>
-  );
-}
-
-const VICON = { approve: CheckCircle, changes: XCircle, comment: ChatCircle } as const;
-const VCLS = { approve: "text-ok", changes: "text-warn", comment: "text-muted" } as const;
 
 function Reviews({ d }: { d: Data }) {
   const [show, setShow] = useState<"open" | "waiting" | "closed">("open");
@@ -187,159 +165,117 @@ function Reviews({ d }: { d: Data }) {
   );
 
   return (
-    <section aria-label="Reviews">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 sm:max-w-sm">
+    <section aria-label="Concepts">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+      <div className="segmented text-base" role="group" aria-label="Show">
+        {(["open", "closed", ...(counts.waiting ? (["waiting"] as const) : [])] as const).map((k) => (
+          <button key={k} onClick={() => setShow(k)} aria-pressed={show === k}>
+            {k === "open" ? "Concepts" : k === "waiting" ? "PRs with no design yet" : "Closed"} <span className="tabular">{counts[k]}</span>
+          </button>
+        ))}
+      </div>
+        <div className="relative ml-auto min-w-0 flex-1 sm:max-w-sm">
           <MagnifyingGlass size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
-          <input className="input pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title, branch or person" aria-label="Search reviews" />
+          <input className="input pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search concepts" aria-label="Search concepts" />
         </div>
         <button className={`btn ${mine ? "border-accent bg-accent-soft text-accent-ink" : ""}`} aria-pressed={mine} onClick={() => setMine((v) => !v)}>
           My turn
         </button>
       </div>
-      <div className="box">
-        <div className="box-head gap-4">
-          {(counts.waiting ? (["open", "waiting", "closed"] as const) : (["open", "closed"] as const)).map((k) => (
-            <button key={k} onClick={() => setShow(k)} aria-pressed={show === k} className={`inline-flex items-center gap-1.5 font-medium ${show === k ? "text-ink" : "text-muted hover:text-ink"}`}>
-              {k === "open" ? <GitPullRequest size={16} aria-hidden /> : k === "waiting" ? <ImageBroken size={16} aria-hidden /> : <LockSimple size={16} aria-hidden />}
-              {k === "open" ? "Open" : k === "waiting" ? "No screenshots" : "Closed"} <span className="tabular">{counts[k]}</span>
-            </button>
-          ))}
-        </div>
-        <ul className="divide-y divide-line">
+      {list.length === 0 ? (
+        <ul className="box">
           {list.length === 0 && (
-            <li className="px-5 py-12 text-center text-sm text-muted">
+            <li className="px-5 py-14 text-center text-base text-muted">
               {d.reviews.length === 0
-                ? "No reviews yet. Publish one from your agent (vistazo publish) or with \"New review\"."
+                ? "No concepts yet. Publish the first version from your agent (vistazo publish --concept) or with \"New concept\"."
                 : mine
                   ? "Nothing is waiting on you here right now."
                   : needle
                     ? "Nothing matches your search."
                     : show !== "closed"
-                      ? "No open reviews."
-                      : "No closed reviews."}
+                      ? "No open concepts."
+                      : "No closed concepts."}
             </li>
           )}
+        </ul>
+      ) : null}
+      {show === "waiting" ? (
+        <ul className="box divide-y divide-line">
           {list.map((r) => (
-            <li key={r.id} className="relative flex gap-3 px-4 py-3.5 transition-colors hover:bg-sunken/50">
-              <span className="mt-0.5">
-                <StageIcon stage={r.stage} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Link href={`/r/${r.latestRevisionId}`} className="font-semibold after:absolute after:inset-0 hover:text-accent-ink">
-                    {plainTitle(r)}
-                  </Link>
-                  <StateLabel stage={r.stage} label={r.stageLabel} />
-                  {r.pr && r.pr.state !== "open" && <span className="chip bg-neutral text-muted">PR {r.pr.state}</span>}
-                  {r.waiting && !!r.missing && (
-                    <span className="chip bg-warnbg text-warn">
-                      {plural(r.missing, "screen", "screens")} to photograph
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
-                  <span className="tabular">
-                    {prNumber(r.prUrl) ? `#${prNumber(r.prUrl)}` : `#${r.number}`} · v{r.version}
-                  </span>
-                  {r.diff && <DiffDots d={r.diff} />}
-                  <span className="inline-flex items-center gap-1">
-                    <Avatar name={r.author.name} size={16} /> {r.author.name}, <Ago t={r.updatedAt} />
-                  </span>
-                  {r.branch && (
-                    <span className="inline-flex items-center gap-1 font-mono text-xs">
-                      <GitBranch size={13} aria-hidden />
-                      {r.branch}
-                    </span>
-                  )}
-                  {r.pr && (
-                    <span className="tabular">
-                      <span className="text-ok">+{r.pr.additions.toLocaleString("en")}</span> <span className="text-bad">−{r.pr.deletions.toLocaleString("en")}</span>
-                    </span>
-                  )}
-                  {r.prUrl && (
-                    <span className="relative z-10">
-                      <PrLink url={r.prUrl} />
-                    </span>
-                  )}
-                </p>
-              </div>
-              {r.thumbs.length > 0 && (
-                <span className="hidden shrink-0 items-center gap-1 md:flex" aria-hidden>
-                  {r.thumbs.slice(0, 3).map((t) => (
-                    <span key={t.pathname} className="relative">
-                      <Thumb asset={t} portrait={t.portrait ?? d.project.platform === "mobile"} mini className={t.status === "same" ? "opacity-50" : ""} />
-                      {(t.status === "changed" || t.status === "new") && (
-                        <span className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-card ${t.status === "new" ? "bg-ok" : "bg-accent"}`} />
-                      )}
-                    </span>
-                  ))}
-                  {r.screens > 3 && <span className="ml-1 text-xs tabular text-muted">+{r.screens - 3}</span>}
+            <li key={r.id} className="relative flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 hover:bg-sunken/50">
+              <Link href={`/r/${r.latestRevisionId}`} className="min-w-0 flex-1 text-base font-medium after:absolute after:inset-0 hover:text-accent-ink">
+                {plainTitle(r)}
+              </Link>
+              {!!r.missing && <span className="chip bg-warnbg text-warn">{plural(r.missing, "screen", "screens")} to photograph</span>}
+              {r.prUrl && (
+                <span className="relative z-10 text-sm">
+                  <PrLink url={r.prUrl} />
                 </span>
               )}
-              <div className="hidden shrink-0 items-center gap-4 text-[13px] text-muted sm:flex">
-                {r.toTest > 0 && (
-                  <span className="inline-flex items-center gap-1 tabular" title="Tests that pass in the latest version">
-                    <ListChecks size={16} aria-hidden /> {r.tested}/{r.toTest}
-                  </span>
-                )}
-                {r.verdicts.length > 0 && (
-                  <span className="flex -space-x-1.5" title={r.verdicts.map((v) => v.name).join(", ")}>
-                    {r.verdicts.slice(0, 4).map((v, i) => {
-                      const I = VICON[v.kind];
-                      return (
-                        <span key={i} className="relative">
-                          <Avatar name={v.name} kind={v.authorKind} size={22} />
-                          <I size={12} weight="fill" className={`absolute -bottom-1 -right-1 rounded-full bg-card ${VCLS[v.kind]}`} aria-hidden />
-                        </span>
-                      );
-                    })}
-                  </span>
-                )}
-                {r.open > 0 && (
-                  <span className="inline-flex items-center gap-1" title="Open comments">
-                    <ChatCircle size={16} aria-hidden />
-                    <span className="tabular">{r.open}</span>
-                    <span className="sr-only">open comments</span>
-                  </span>
-                )}
-              </div>
             </li>
           ))}
         </ul>
-      </div>
+      ) : (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-6">
+          {list.map((r) => (
+            <Concept key={r.id} r={r} mobileApp={d.project.platform === "mobile"} />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
 
-
-/** What changed against the base branch, as dots: ● changed ● new ● removed. */
-function DiffDots({ d }: { d: NonNullable<ReviewSummary["diff"]> }) {
-  const items = [
-    [d.changed, "bg-accent", "changed"],
-    [d.added, "bg-ok", "new"],
-    [d.removed, "bg-bad", "removed"],
-  ] as const;
-  if (!items.some(([n]) => n)) return <span className="text-xs">= {d.label}</span>;
+/** A concept: what it looks like, how many versions it has been through and how it stands. */
+function Concept({ r, mobileApp }: { r: ReviewSummary; mobileApp: boolean }) {
+  const portrait = r.thumbs[0]?.portrait ?? mobileApp;
+  // The latest versions fit in one line; the ones before are a number.
+  const from = Math.max(1, r.version - 4);
   return (
-    <span className="inline-flex items-center gap-2.5" title={`Compared with ${d.label}`}>
-      {items.map(([n, cls, l]) =>
-        n ? (
-          <span key={l} className="inline-flex items-center gap-1 tabular" aria-label={`${n} ${l}`}>
-            <span aria-hidden className={`h-2 w-2 rounded-full ${cls}`} />
-            {n}
+    <li className="group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-card transition-colors hover:border-field" data-testid="concept">
+      <span className="flex h-80 items-start justify-center gap-4 overflow-hidden bg-neutral px-5 pt-6" aria-hidden>
+        {r.thumbs.slice(0, portrait ? 3 : 1).map((t) => (
+          <span key={t.pathname} className={`overflow-hidden rounded-xl border-4 border-[#16171b] bg-white ${portrait ? "w-36 shrink" : "w-full"}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={fileUrl(t.pathname)} alt="" loading="lazy" className="block h-auto w-full" />
           </span>
-        ) : null,
-      )}
-    </span>
+        ))}
+        {!r.thumbs.length && <ImageBroken size={40} className="mt-24 text-muted" />}
+      </span>
+      <div className="flex flex-1 flex-col p-5">
+        <Link href={`/r/${r.latestRevisionId}`} className="text-xl font-semibold leading-snug tracking-tight after:absolute after:inset-0 group-hover:text-accent-ink">
+          {plainTitle(r)}
+        </Link>
+        <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label={plural(r.version, "version", "versions")}>
+          {from > 1 && <span className="text-sm text-muted">+{from - 1}</span>}
+          {Array.from({ length: r.version - from + 1 }, (_, i) => from + i).map((n) => (
+            <span key={n} className={`rounded-md px-2 py-0.5 text-base font-semibold tabular ${n === r.version ? "bg-accent text-on-accent" : "bg-neutral text-muted"}`}>
+              v{n}
+            </span>
+          ))}
+          <span className="ml-auto">
+            <StateLabel stage={r.stage} label={r.stageLabel} size="lg" />
+          </span>
+        </div>
+        <p className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-4 text-sm text-muted">
+          <span>
+            {r.author.name}, <Ago t={r.updatedAt} />
+          </span>
+          <span className="tabular">{plural(r.screens, "screen", "screens")}</span>
+          {r.open > 0 && (
+            <span className="inline-flex items-center gap-1 font-medium text-ink">
+              <ChatCircle size={18} aria-hidden /> {plural(r.open, "open comment", "open comments")}
+            </span>
+          )}
+          {r.prUrl && (
+            <span className="relative z-10 ml-auto">
+              <PrLink url={r.prUrl} />
+            </span>
+          )}
+        </p>
+      </div>
+    </li>
   );
-}
-
-function StageIcon({ stage }: { stage: ReviewSummary["stage"] }) {
-  if (stage === "approved") return <CheckCircle size={18} weight="fill" className="text-ok" aria-hidden />;
-  if (stage === "closed") return <LockSimple size={18} className="text-muted" aria-hidden />;
-  if (stage === "changes" || stage === "feedback") return <XCircle size={18} weight="fill" className="text-warn" aria-hidden />;
-  return <GitPullRequest size={18} className="text-info" aria-hidden />;
 }
 
 type Act = {
@@ -379,7 +315,7 @@ function ActivityFeed({ pid }: { pid: string }) {
     days.set(k, [...(days.get(k) ?? []), a]);
   }
   return (
-    <div className="grid max-w-[860px] grid-cols-[minmax(0,1fr)] gap-6">
+    <div className="grid max-w-[60rem] grid-cols-[minmax(0,1fr)] gap-6">
       {[...days.entries()].map(([day, items]) => (
         <section key={day}>
           <h2 className="mb-2 text-xs font-semibold text-muted first-letter:uppercase">{day}</h2>
@@ -392,7 +328,7 @@ function ActivityFeed({ pid }: { pid: string }) {
                     <b className="font-semibold">{a.who.name}</b> <span className="text-muted">{ACT[a.type]}</span>{" "}
                     {a.type === "published" || a.type === "approve" || a.type === "changes" || a.type === "comment" ? <span className="text-muted">v{a.version} of </span> : null}
                     <Link href={`/r/${a.revisionId}`} className="font-medium hover:underline">
-                      #{a.review.number} {a.review.title}
+                      {conceptTitle(a.review.title)}
                     </Link>
                   </p>
                   {a.text && <p className="mt-0.5 truncate text-muted">{a.text}</p>}
@@ -515,7 +451,7 @@ function Settings({ d, reload }: { d: Data; reload: () => void }) {
                 <span className="kind flex h-9 w-9 items-center justify-center rounded-lg bg-sunken" style={{ ["--k" as string]: `var(--k-${k.color})` }}>
                   <KindIcon icon={k.icon} />
                 </span>
-                <input className="input font-mono text-[13px]" value={k.key} disabled={!can} onChange={(e) => up({ key: e.target.value })} placeholder="key" aria-label={`Key ${i + 1}`} />
+                <input className="input font-mono text-sm" value={k.key} disabled={!can} onChange={(e) => up({ key: e.target.value })} placeholder="key" aria-label={`Key ${i + 1}`} />
                 <input className="input" value={k.name} disabled={!can} onChange={(e) => up({ name: e.target.value })} placeholder="Display name" aria-label={`Name ${i + 1}`} />
                 <select className="input" value={k.color} disabled={!can} onChange={(e) => up({ color: e.target.value as KindDef["color"] })} aria-label={`Color ${i + 1}`}>
                   {KIND_COLORS.map((c) => (
@@ -636,7 +572,7 @@ function Settings({ d, reload }: { d: Data; reload: () => void }) {
               <li key={l.id} className="flex flex-wrap items-center gap-3 py-2.5">
                 <span className="min-w-0 flex-1">
                   {l.label}
-                  <span className="block text-[13px] text-muted">
+                  <span className="block text-sm text-muted">
                     {l.review ? `#${l.review.number} ${l.review.title}` : "The whole app (old link)"}
                     {l.expiresAt ? `, expires ${fmtDate(l.expiresAt)}` : ""}
                   </span>

@@ -311,7 +311,7 @@ export default function DiffView({
     const older = here.filter((c) => c.status === "open" && !shots.includes((c.anchor as { pathname?: string }).pathname));
     return (
       <>
-        {step?.notes && <p className={`mb-4 max-w-[72ch] ${alone ? "mx-auto text-center text-[15px]" : "text-sm"}`}>{step.notes}</p>}
+        {step?.notes && <p className={`mb-4 max-w-[72ch] ${alone ? "mx-auto text-center text-base" : "text-sm"}`}>{step.notes}</p>}
         {p.before && p.after ? (
           <ImageDiff
             key={rk(p)}
@@ -350,7 +350,7 @@ export default function DiffView({
           </ul>
         )}
         {threads.length > 0 && (
-          <ul className="mx-auto mt-6 grid max-w-[720px] gap-2" aria-label="Comments on this screen">
+          <ul className="mx-auto mt-6 grid max-w-[48rem] gap-2" aria-label="Comments on this screen">
             {threads.map((c) => (
               <Item key={c.id} c={c} ctx={ctx} inline />
             ))}
@@ -370,7 +370,8 @@ export default function DiffView({
     if (g) g.items.push(p);
     else groups.push({ key: fk, flow: p.flow, items: [p] });
   }
-  const text = cur.summary?.trim() || ctx.data.review.purpose?.trim();
+  // The description of the concept is in the header, and the note of a round next to its number.
+  const text = ctx.data.versions.length > 1 || cur.summary?.trim() === ctx.data.review.purpose?.trim() ? undefined : cur.summary?.trim();
   const shown = all || moved.length <= MANY ? moved : moved.slice(0, FIRST);
   const seen = ps.filter(isViewed).length;
 
@@ -411,7 +412,7 @@ export default function DiffView({
         </div>
         {text && <Text>{text}</Text>}
         {moved.length > 0 && (
-          <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(158px,1fr))] gap-x-3 gap-y-4">
+          <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-3 gap-y-4">
             {shown.map((p) => (
               <li key={p.key} className="min-w-0">
                 <button onClick={() => goTo(p.key)} className="group block w-full text-left" title={line(p) || undefined}>
@@ -421,7 +422,7 @@ export default function DiffView({
                     <Mini asset={p.after} portrait={portraitOf(p)} />
                     <span className="absolute left-1.5 top-1.5">{isViewed(p) ? <Seen /> : <ChangeBadge status={statusOf(p, results)} zones={zonesOf(p)} />}</span>
                   </span>
-                  <span className="mt-1.5 line-clamp-2 text-[13px] font-medium leading-snug group-hover:text-accent-ink">{p.step}</span>
+                  <span className="mt-1.5 line-clamp-2 text-sm font-medium leading-snug group-hover:text-accent-ink">{p.step}</span>
                 </button>
               </li>
             ))}
@@ -435,8 +436,8 @@ export default function DiffView({
         <Missing ctx={ctx} />
       </section>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <nav aria-label="Screens, in flow order" className="hidden content-start gap-4 self-start lg:sticky lg:top-[8.5rem] lg:grid lg:max-h-[calc(100dvh-9.5rem)] lg:overflow-y-auto">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[14rem_minmax(0,1fr)]">
+        <nav aria-label="Screens, in flow order" className="hidden content-start gap-4 self-start xl:sticky xl:top-[8.5rem] xl:grid xl:max-h-[calc(100dvh-9.5rem)] xl:overflow-y-auto">
           {groups.map((g) => (
             <div key={g.key}>
               {groups.length > 1 && <p className="mb-1 px-2 text-xs font-semibold text-muted">{g.flow}</p>}
@@ -446,7 +447,7 @@ export default function DiffView({
                   const n = openIn(p.key);
                   return (
                     <li key={p.key}>
-                      <button onClick={() => goTo(p.key)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] leading-snug hover:bg-ink/5">
+                      <button onClick={() => goTo(p.key)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm leading-snug hover:bg-ink/5">
                         <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${st in DOT ? DOT[st as keyof typeof DOT] : "bg-neutral"}`} />
                         <span className={`min-w-0 flex-1 ${st === "same" || isViewed(p) ? "text-muted" : "text-ink"}`}>{p.step}</span>
                         {n > 0 && (
@@ -475,7 +476,7 @@ export default function DiffView({
                     <CaretRight size={14} aria-hidden className={`shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
                     <ChangeBadge status={st} zones={zonesOf(p)} className="shrink-0" />
                     <span className="min-w-0">
-                      <span className="block text-[15px] font-semibold">{p.step}</span>
+                      <span className="block text-base font-semibold">{p.step}</span>
                       {groups.length > 1 && <span className="block truncate text-xs text-muted">{p.flow}</span>}
                     </span>
                   </button>
@@ -517,7 +518,7 @@ const Seen = () => (
 
 /** Half of a before → now pair in the summary. */
 function Mini({ asset, portrait, faded }: { asset?: Asset; portrait: boolean; faded?: boolean }) {
-  const size = portrait ? "h-[124px] w-[58px]" : "h-[68px] w-[60px]";
+  const size = portrait ? "h-52 w-24" : "h-24 w-28";
   if (!asset) return <span aria-hidden className={`rounded-md border border-dashed border-field ${size}`} />;
   return (
     <Frame portrait={portrait} mini className={`shrink-0 ${faded ? "opacity-70" : ""}`}>
@@ -533,7 +534,7 @@ function Text({ children }: { children: string }) {
   const long = children.length > 260 || children.split("\n").length > 3;
   return (
     <div className="mt-2 max-w-[80ch]">
-      <p className={`whitespace-pre-wrap text-[15px] leading-relaxed ${open || !long ? "" : "line-clamp-3"}`}>{children}</p>
+      <p className={`whitespace-pre-wrap text-base leading-relaxed ${open || !long ? "" : "line-clamp-3"}`}>{children}</p>
       {long && (
         <button className="mt-0.5 text-sm font-medium text-accent-ink hover:underline" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Less" : "More"}
@@ -620,7 +621,7 @@ function Present({
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
         {p ? (
-          <div className="mx-auto max-w-[1280px]" key={p.key} data-screen={p.key}>
+          <div className="mx-auto max-w-[92rem]" key={p.key} data-screen={p.key}>
             {body(p)}
           </div>
         ) : (
@@ -630,7 +631,7 @@ function Present({
             </span>
             <p className="text-xl font-semibold">
               {ps.length === 1 ? "That was the only screen" : `You have seen all ${ps.length} screens`}
-              {open > 0 && <span className="mt-1 block text-[15px] font-normal text-muted">{open === 1 ? "1 open comment" : `${open} open comments`}</span>}
+              {open > 0 && <span className="mt-1 block text-base font-normal text-muted">{open === 1 ? "1 open comment" : `${open} open comments`}</span>}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               {ctx.finish ? (
@@ -754,8 +755,12 @@ function Empty({
 /** Image sized to its shape: phones by height (they fit the screen), windows by width. */
 const imgCls = (portrait: boolean) =>
   portrait
-    ? "min-h-[280px] min-w-[140px] block h-auto max-h-[max(420px,calc(100dvh-16rem))] w-auto max-w-full"
+    ? "min-h-[280px] min-w-[140px] block h-auto max-h-[max(600px,calc(100dvh-14rem))] w-auto max-w-full"
     : "block h-auto w-full";
+
+/** A phone takes its final size before the image arrives: nothing jumps while it loads. */
+const imgSize = (portrait: boolean, a: Asset): React.CSSProperties | undefined =>
+  portrait && a.width && a.height ? { width: `calc(max(600px, 100dvh - 14rem) * ${(a.width / a.height).toFixed(4)})`, aspectRatio: `${a.width} / ${a.height}` } : undefined;
 
 function Zones({ boxes, cls = "", ghost }: { boxes: Box[]; cls?: string; ghost?: boolean }) {
   return boxes.map((b, i) => (
@@ -773,7 +778,7 @@ function Zones({ boxes, cls = "", ghost }: { boxes: Box[]; cls?: string; ghost?:
         } as React.CSSProperties
       }
     >
-      <span className="absolute bottom-full left-[-2px] mb-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-accent px-1 text-[11px] font-bold text-on-accent">
+      <span className="absolute bottom-full left-[-2px] mb-0.5 flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-accent px-1 text-xs font-bold text-on-accent">
         {i + 1}
       </span>
     </span>
@@ -830,12 +835,12 @@ function ScreenColumns({ cols, portrait }: { cols: Col[]; portrait: boolean }) {
             {c.asset ? (
               <Frame portrait={portrait} clip={false} className="max-w-full">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={fileUrl(c.asset.pathname)} alt={`Screenshot: ${c.label}`} width={c.asset.width} height={c.asset.height} className={`${imgCls(portrait)} ${portrait ? "rounded-[17px]" : ""}`} />
+                <img src={fileUrl(c.asset.pathname)} alt={`Screenshot: ${c.label}`} width={c.asset.width} height={c.asset.height} style={imgSize(portrait, c.asset)} className={`${imgCls(portrait)} ${portrait ? "rounded-[17px]" : ""}`} />
                 {c.zones && <Zones boxes={c.zones} ghost />}
                 {c.pins}
               </Frame>
             ) : (
-              <p className={`grid place-items-center border border-dashed border-field px-6 text-center text-sm text-muted ${portrait ? "aspect-[9/19] h-[max(420px,calc(100dvh-16rem))] max-w-full rounded-[22px] max-sm:h-80" : "min-h-48 w-full rounded-xl"}`}>{c.empty}</p>
+              <p className={`grid place-items-center border border-dashed border-field px-6 text-center text-sm text-muted ${portrait ? "aspect-[9/19] h-[max(600px,calc(100dvh-14rem))] max-w-full rounded-[22px] max-sm:h-80" : "min-h-48 w-full rounded-xl"}`}>{c.empty}</p>
             )}
           </figure>
         ))}
@@ -933,7 +938,7 @@ function ImageDiff({
         <ol className="mb-4 flex flex-wrap gap-x-5 gap-y-1.5 text-sm" aria-label="What changed">
           {what.map((c, i) => (
             <li key={i} className="flex items-center gap-1.5">
-              <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-accent px-1 text-[11px] font-bold text-on-accent">{i + 1}</span>
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-accent px-1 text-xs font-bold text-on-accent">{i + 1}</span>
               <span className={c.kind === "look" ? "text-muted" : "text-ink"}>{changeText(c)}</span>
             </li>
           ))}
@@ -953,7 +958,7 @@ function ImageDiff({
         <div className={stage}>
           <Frame portrait={portrait} clip={false}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to} with the changed zones marked`} className={`${img} ${round}`} />
+            <img src={fileUrl(after.pathname)} alt={`Screenshot of ${to} with the changed zones marked`} style={imgSize(portrait, after)} className={`${img} ${round}`} />
             {pinsOn(after, boxes)}
           </Frame>
         </div>
